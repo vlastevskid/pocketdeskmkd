@@ -66,7 +66,7 @@
    ```json
    { "bot_token": "123456:ABC…", "projects_dir": "/home/webook/Desktop/My projects" }
    ```
-3. `make install` → binary to `~/.local/bin/`, app icon to the app menu.
+3. `make install` → binary to `~/.local/bin/`, app icon to the app menu and the Desktop.
 4. Click the icon, send `/start` to the bot from my phone → laptop dialog **"Allow Andrej (@username, id 123456789)?"** → **Allow**. My id is saved in `config.json`; the bot obeys only me from now on.
 
 ### 4.2 Every day
