@@ -53,7 +53,7 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 |---|---|
 | `/projects` | folders in `projects_dir` + status → buttons → **[Continue last] [New]** |
 | `/screen` | virtual screen as text in `<pre>` |
-| `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, Shift+Tab |
+| `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
 | `/stop` | type `/exit` → reply `cd <project> && claude --continue` |
 | anything else | typed into Claude (also `/compact`, `/clear`, …) |
 
@@ -76,34 +76,37 @@ ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 40})
 ```
 - Only direct subfolders of `projects_dir`.
 - Before starting: any of my `claude` processes (from `/proc`) whose working folder is this project and that isn't the app's own → "Claude is already open in boothpost on the PC. Continue anyway?"
-- First prompt waits for the `SessionStart` hook.
+- First prompt waits for the `SessionStart` hook. No `SessionStart` after 10 s (e.g. Claude asks "Trust this folder?", which comes before it) → screen snapshot + key buttons.
 
 **Typing:**
 | What | Bytes |
 |---|---|
 | Prompt | `ESC[200~` + text (paste markers removed) + `ESC[201~`, then `\r` |
 | Enter / Esc / Ctrl+C / Shift+Tab | `\r` / `\x1b` / `\x03` / `\x1b[Z` |
+| ↑ / ↓ | `\x1b[A` / `\x1b[B` |
 | 1 / 2 / 3 | `1` / `2` / `3` |
 
-**Virtual screen:** every byte read goes into the terminal emulator (80×40 grid). While Claude works, every 3 s, if the grid changed, one Telegram message is edited with its last ~25 lines + elapsed time. `/screen` and "needs me" use the same grid.
+**Virtual screen:** every byte read goes into the terminal emulator (`vt10x`, 80×40 grid; a UTF-8 character split between two reads is kept for the next read). Its replies to terminal queries go back into the PTY. While Claude works, every 3 s, if the grid changed, one Telegram message is edited with its last ~25 lines + elapsed time. `/screen` and "needs me" use the same grid.
+
+**Busy:** Esc does not fire a hook, so "working" is read from the screen: the bottom lines show `esc to interrupt`. The live message ends with `Stop`, or when the screen has not been busy for 3 checks in a row (9 s) and no "needs me" is open ("⏹ Stopped"). Also used for `/projects` status and for `Esc` on stop.
 
 **Session ends** (`/exit`, crash) → read error → process reaped → "boothpost closed. Continue at the PC: `claude --continue`".
 
 ## 5. Hooks and answers
 
-`hooks.json` runs the app's own binary for three events:
+`hooks.json` runs the app's own binary (absolute path, quoted; PATH may not have `~/.local/bin`) for three events:
 ```json
-{ "type": "command", "command": "pocketdeskmkd hook", "timeout": 5 }
+{ "type": "command", "command": "'/home/webook/.local/bin/pocketdeskmkd' hook", "timeout": 5 }
 ```
 `pocketdeskmkd hook` reads the hook JSON from stdin, adds `PD_SESSION`, sends it to `hook.sock`, always exits 0 within 2 s (so Claude never waits when the app is off).
 
 | Event | Then |
 |---|---|
 | `SessionStart` | session ready |
-| `Notification` | screen snapshot + [1] [2] [3] [Esc] [Enter] (buttons expire with the next event) |
+| `Notification` | screen snapshot + [1] [2] [3] [↑] [↓] [Esc] [Enter] (buttons expire with the next event). `notification_type: idle_prompt` (sent 60 s after every answer) is ignored. |
 | `Stop` | read the answer, send it, live message → "✅ Done · 3m 10s" |
 
-**Answer:** from `transcript_path` (JSONL), walk back to the last user prompt, collect the assistant's text. Sent as plain text, fenced code blocks in `<pre>`, everything else HTML-escaped.
+**Answer:** from `transcript_path` (JSONL), walk back to the last user prompt (a `user` entry with text, not a tool result), collect the assistant's text. If that is empty, use the hook's `last_assistant_message`. Sent as plain text, fenced code blocks in `<pre>`, everything else HTML-escaped.
 
 ## 6. Build and install
 
@@ -115,6 +118,8 @@ install:
 ```
 
 ## 7. Spike: check first
+
+Results (2026-12-18, Claude Code 2.1.352): 1–5 work. Found: `charmbracelet/x/vt` v0.1.2 prints OSC title text with non-ASCII onto the screen → `vt10x`; `idle_prompt` notification 60 s after each answer; Esc fires no hook; the trust dialog comes before `SessionStart` and needs ↓ + Enter. Fixes are above.
 
 1. Bracketed paste into Claude in a PTY; Enter submits.
 2. The Go terminal emulator shows Claude's screen correctly at 80×40.

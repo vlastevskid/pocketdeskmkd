@@ -80,14 +80,14 @@
 3. Send a message → typed into Claude as one prompt. While Claude works, it queues it (like typing at the desk).
 4. While Claude works: one message updating itself with the last lines of the screen + elapsed time.
 5. Done: the answer as message(s); very long ones as a `.md` file.
-6. Claude needs me: screen snapshot + buttons **[1] [2] [3] [Esc] [Enter]**.
+6. Claude needs me: screen snapshot + buttons **[1] [2] [3] [↑] [↓] [Esc] [Enter]**.
 7. Other text starting with `/` (`/compact`, `/clear`, `/model`…) goes straight to Claude.
 
 | Bot command | Does |
 |---|---|
 | `/projects` | projects + status; pick one |
 | `/screen` | snapshot of the active session |
-| `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, Shift+Tab |
+| `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
 | `/stop` | close Claude in the active project + the command to continue at the desk |
 
 ### 4.4 Phone ⇄ desk
@@ -112,7 +112,7 @@
 | App | Go, one binary |
 | Telegram | Bot API long polling, `github.com/go-telegram/bot` |
 | Terminal | `github.com/creack/pty` |
-| Virtual screen | Go terminal emulator (`github.com/charmbracelet/x/vt` or `github.com/hinshun/vt10x`) |
+| Virtual screen | Go terminal emulator `github.com/hinshun/vt10x` (`charmbracelet/x/vt` drew Claude's window title onto the screen) |
 | Done / needs me | Claude Code hooks → `pocketdeskmkd hook` → `hook.sock` |
 | Answers | Claude's saved conversation (`transcript_path`) |
 | Keep awake | `systemd-inhibit` in the app icon's command |
@@ -153,3 +153,4 @@ Three Go libraries, three tools Ubuntu already has.
 | 2026-12-18 | **One Go binary, Claude in its own PTY** (no Docker, no tmux) | Simplest; Claude runs as me with all my tools. |
 | 2026-12-18 | Stopping ends sessions; handover via `claude --continue` | Simplest; Claude saves conversations. |
 | 2026-12-18 | **Only for me:** no installer, releases, tray, web page, database, QR linking | Config file + `make install`; click to start/stop; first `/start` + Allow links my account. |
+| 2026-12-18 | Spike fixes: vt10x; ignore `idle_prompt`; busy = footer shows `esc to interrupt`; snapshot if no `SessionStart` after 10 s; ↑ ↓ keys; absolute hook path | Found in the spike (see docs/ARCHITECTURE.md §7). |
