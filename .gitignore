@@ -2,3 +2,4 @@ config.json
 *.token
 /pocketdeskmkd
 /spike/bin/
+pocketdeskmkd.desktop.tmp

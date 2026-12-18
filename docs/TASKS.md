@@ -16,18 +16,19 @@
 - [ ] `systemd-inhibit` keeps the laptop awake with the lid closed
 
 ## 2. App
-- [ ] Start / second click stops (`app.pid`, zenity, SIGTERM); "Online" / "Offline"
-- [ ] Linking: first `/start` → Allow dialog → `owner_id`
-- [ ] Owner check on every update; unknown-user notification
-- [ ] Send queue (rate limit, 429, splitting)
+- [x] Start / second click stops (`app.pid`, zenity, SIGTERM); "Online" / "Offline"
+- [x] Linking: first `/start` → Allow dialog → `owner_id`
+- [x] Owner check on every update; unknown-user notification
+- [x] Send queue (rate limit, 429, splitting)
 
 ## 3. Claude
-- [ ] `/projects` → Continue last / New; already-open check
-- [ ] PTY + virtual screen + reader; typing; key buttons
-- [ ] Live screen message
-- [ ] `Stop` → answer; `Notification` → snapshot + buttons
-- [ ] `/screen`, `/keys`, `/stop`; stopping the app ends sessions
+- [x] `/projects` → Continue last / New; already-open check
+- [x] PTY + virtual screen + reader; typing; key buttons
+- [x] Live screen message
+- [x] `Stop` → answer; `Notification` → snapshot + buttons
+- [x] `/screen`, `/keys`, `/stop`; stopping the app ends sessions
 
 ## 4. Done
-- [ ] `Makefile` + `.desktop` file; use it for a week
-- [ ] Quick check against docs/SECURITY.md
+- [x] `Makefile` + `.desktop` file
+- [ ] Use it for a week
+- [x] Quick check against docs/SECURITY.md

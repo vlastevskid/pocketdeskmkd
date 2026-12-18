@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=pocketdeskmkd
+Comment=Claude Code from my phone (click to start, click again to stop)
+Exec=systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="Claude from phone" pocketdeskmkd
+Icon=utilities-terminal
+Terminal=false
+Categories=Utility;
