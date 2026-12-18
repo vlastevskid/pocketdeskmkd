@@ -1,0 +1,4 @@
+config.json
+*.token
+/pocketdeskmkd
+/spike/bin/

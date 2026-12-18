@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How pocketdeskmkd works</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Mono:wght@400;500&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0d1530,#e8ecf6);--mute:light-dark(#4a5578,#a3aecb);--line:light-dark(#d9deea,#1e2b52);--panel:light-dark(#f2f4f9,#0d1838);--blue:#0b1f4b;--mag:#e0115f;--acc:light-dark(#c00d51,#ff5c95);--code:light-dark(#0b1f4b,#0a1430)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0 0 .4em}
+h1{font-size:clamp(34px,5vw,52px);font-weight:700}
+h2{font-size:clamp(28px,3.6vw,40px);font-weight:700}
+h3{font-size:21px;font-weight:700}
+p{margin:0 0 .9em;max-width:70ch}
+a{color:var(--acc)}
+code{font:14px/1.5 "Red Hat Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+pre{overflow-x:auto;margin:0;background:var(--code);color:#e6ebf7;padding:16px 18px;border-radius:10px;font:13.5px/1.55 "Red Hat Mono",ui-monospace,monospace}
+pre code{font:inherit;overflow-wrap:normal}
+.scroll{overflow-x:auto}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.hero{background:var(--blue);color:#fff}
+.hero p{color:#c9d4f0}
+.hero .note{font-size:14px;color:#8fa3d6;margin-top:-.3em}
+nav.toc{display:flex;gap:6px 18px;padding:12px max(5vw,16px);background:var(--panel);border-bottom:1px solid var(--line);white-space:nowrap}
+nav.toc a{flex:none;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;padding:8px 0}
+nav.toc a:hover{color:var(--acc)}
+@media(min-width:900px){nav.toc{position:sticky;top:0;z-index:5}}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 16px}
+.tabs button,.ctl button,.copy{font:500 15px "Red Hat Text",sans-serif;border-radius:999px;cursor:pointer}
+.tabs button{min-height:44px;padding:0 16px;background:transparent;color:#fff;border:1px solid #3d5694}
+.tabs button[aria-pressed=true]{background:var(--mag);border-color:var(--mag)}
+button:focus-visible,a:focus-visible,li:focus-visible,.nd:focus-visible{outline:3px solid #ffb3cf;outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:1180px){.stage{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+.dia{overflow-x:auto;border-radius:12px;background:#0e2559}
+.dia svg{display:block;width:100%;min-width:720px;height:auto}
+figcaption{font-size:14px;color:#8fa3d6;margin-top:8px}
+.panel{background:#0e2559;border-radius:12px;padding:20px}
+.panel h3{color:#fff}
+.count{font-size:14px;color:#8fa3d6;margin-bottom:6px}
+#stxt{color:#fff;font-size:17px;min-height:5.5em}
+#stxt code{background:#1b3775;padding:1px 5px;border-radius:4px;font-size:14px;color:#fff}
+.ctl{display:flex;gap:8px;margin:6px 0 14px}
+.ctl button{min-height:44px;padding:0 20px;border:0;background:#fff;color:var(--blue)}
+.ctl button:disabled{opacity:.4;cursor:default}
+#slist{margin:0;padding-left:22px;color:#a9b8e0;font-size:14.5px}
+#slist li{padding:4px;cursor:pointer;border-radius:6px}
+#slist li.cur{color:#fff;background:#1b3775}
+.nd rect{fill:#15357a;stroke:#5f7fc4;stroke-width:1.2;transition:all .2s}
+.nd{cursor:pointer}
+.nd .t{fill:#fff;font:700 13px "Red Hat Text",sans-serif}
+.nd .s{fill:#b9c7ea;font:11px "Red Hat Text",sans-serif}
+.grp rect{fill:none;stroke:#5f7fc4;stroke-dasharray:5 4}
+.grp text{fill:#8fa3d6;font:500 12px "Red Hat Text",sans-serif}
+.frame rect{fill:#0b1f4b;stroke:#3d5694;stroke-width:1.5}
+.frame text{fill:#c9d4f0;font:700 13px "Red Hat Display",sans-serif}
+.ed path{fill:none;stroke:#7d93cc;stroke-width:1.6;marker-end:url(#ar);transition:all .2s}
+.ed text{fill:#c9d4f0;font:11px "Red Hat Text",sans-serif;paint-order:stroke;stroke:#0e2559;stroke-width:4px;stroke-linejoin:round}
+svg.dim .nd:not(.on),svg.dim .ed:not(.on){opacity:.4}
+.nd.on rect{stroke:var(--mag);stroke-width:3;fill:#3b1a55}
+.ed.on path{stroke:var(--mag);stroke-width:3;marker-end:url(#aron)}
+.ed.on text{fill:#fff;font-weight:700}
+@media(prefers-reduced-motion:reduce){.nd rect,.ed path{transition:none}}
+.part{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px 40px;padding:32px 0;border-top:1px solid var(--line)}
+.part:first-of-type{border-top:0}
+@media(max-width:900px){.part{grid-template-columns:minmax(0,1fr)}}
+.part h3{font-size:24px}
+.where{font-size:14px;color:var(--mute);margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:0;list-style:none}
+.chips li{font-size:13.5px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
+ul.pts{margin:0 0 12px;padding-left:20px}
+ul.pts li{margin-bottom:4px}
+.lbl{font-size:13px;color:var(--mute);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.copy{min-height:36px;padding:0 14px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.codebox+.codebox{margin-top:18px}
+.alt{background:var(--panel)}
+.lead{font-size:18px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:"Red Hat Display",sans-serif;font-size:14px;color:var(--mute);font-weight:700}
+td code{font-size:13px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:20px}
+@media(max-width:1000px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.steps{grid-template-columns:minmax(0,1fr)}}
+.ms{border-top:4px solid #5f7fc4;padding-top:12px}
+.ms.spike{border-color:var(--mag)}
+.ms h3{font-size:18px}
+.ms ul{margin:0;padding-left:18px;font-size:15px}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0}.stack td:first-child{font-weight:700}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+<h1>How pocketdeskmkd works</h1>
+<p class="lead" style="color:#c9d4f0">One small Go program on my Ubuntu laptop runs Claude Code in its own terminal and lets me chat with it from my phone through my private Telegram bot, from anywhere. The laptop only connects out to Telegram, so the CGNAT on my home line doesn't matter. Pick a flow and step through it; click any box to jump to how it's made.</p>
+<p class="note">Personal tool, only for me. Nothing is built yet: code on this page is draft code.</p>
+
+<div class="tabs" id="tabs" role="group" aria-label="Flows"></div>
+
+<div class="stage">
+<figure>
+<div class="dia"><svg id="dia" viewBox="0 0 1000 600" role="img" aria-label="Diagram: on the Ubuntu laptop the app icon starts pocketdeskmkd inside systemd-inhibit. The program long-polls Telegram, runs Claude Code in a PTY, receives Claude's hooks through hook.sock and reads answers from Claude's saved conversations. The phone talks to the bot through Telegram."></svg></div>
+<figcaption>Everything left of Telegram runs on the laptop. The only connection leaving it is the bot's outgoing long poll.</figcaption>
+</figure>
+<div class="panel" aria-live="polite">
+<h3 id="ftitle">Setup</h3>
+<div class="count" id="scount">Step 1</div>
+<p id="stxt"></p>
+<div class="ctl"><button id="prev" type="button">Previous</button><button id="next" type="button">Next</button></div>
+<ol id="slist"></ol>
+</div>
+</div>
+</div>
+</header>
+
+<nav class="toc scroll" aria-label="Sections">
+<a href="#parts">Parts</a><a href="#files">Files</a><a href="#commands">Commands</a><a href="#security">Security</a><a href="#build">Build order</a><a href="#open">Open decisions</a>
+</nav>
+
+<section class="band" id="parts">
+<div class="wrap">
+<h2>The parts</h2>
+<p class="lead">One Go binary with three libraries (Telegram, PTY, terminal emulator), plus three tools Ubuntu already has: <code>systemd-inhibit</code>, <code>zenity</code>, <code>notify-send</code>.</p>
+
+<article class="part" id="p-icon">
+<div>
+<h3>App icon and keep-awake</h3>
+<div class="where"><code>pocketdeskmkd.desktop</code> in <code>~/.local/share/applications/</code></div>
+<ul class="chips"><li>.desktop file</li><li>systemd-inhibit</li></ul>
+<ul class="pts">
+<li>Click = start. Click again = "Stop pocketdeskmkd?".</li>
+<li>The icon starts the app <b>inside</b> <code>systemd-inhibit</code>, which blocks sleep, idle suspend and the lid switch for as long as the app runs. No keep-awake code in the app.</li>
+</ul>
+</div>
+<div class="codebox"><div class="lbl">pocketdeskmkd.desktop<button class="copy" type="button">Copy</button></div>
+<pre><code>[Desktop Entry]
+Type=Application
+Name=pocketdeskmkd
+Exec=systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="Claude from phone" pocketdeskmkd
+Icon=utilities-terminal
+Terminal=false</code></pre></div>
+</article>
+
+<article class="part" id="p-lock">
+<div>
+<h3>Start and stop</h3>
+<div class="where"><code>main.go</code> · lock file <code>$XDG_RUNTIME_DIR/pocketdeskmkd/app.pid</code></div>
+<ul class="chips"><li>flock</li><li>zenity</li><li>SIGTERM</li></ul>
+<ul class="pts">
+<li><b>Start:</b> lock <code>app.pid</code>, read <code>config.json</code>, write <code>hooks.json</code>, open <code>hook.sock</code>, drop old Telegram messages, send "🟢 Online" + <code>notify-send</code>, start long polling.</li>
+<li><b>Second click:</b> the lock is taken, so this copy asks "Stop?" and sends <code>SIGTERM</code> to the PID in the file.</li>
+<li><b>Stop:</b> "🔴 Offline"; each Claude gets <code>Esc</code> if busy and <code>/exit</code>, then <code>SIGHUP</code> / <code>SIGKILL</code> if it doesn't close. Conversations stay saved.</li>
+</ul>
+</div>
+<div class="codebox"><div class="lbl">main.go (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>func main() {
+	if len(os.Args) &gt; 1 &amp;&amp; os.Args[1] == "hook" {
+		forwardHook() // hooks.go
+		return
+	}
+	dir := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "pocketdeskmkd")
+	os.MkdirAll(dir, 0o700)
+	f, _ := os.OpenFile(filepath.Join(dir, "app.pid"), os.O_RDWR|os.O_CREATE, 0o600)
+
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		// already running: this click means "stop"
+		if exec.Command("zenity", "--question", "--text=Stop pocketdeskmkd?").Run() == nil {
+			b, _ := io.ReadAll(f)
+			pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+			syscall.Kill(pid, syscall.SIGTERM)
+		}
+		return
+	}
+	f.Truncate(0)
+	fmt.Fprint(f, os.Getpid())
+	run(loadConfig()) // until SIGTERM, then stopAll()
+}</code></pre></div>
+</article>
+
+<article class="part" id="p-bot">
+<div>
+<h3>Telegram bot</h3>
+<div class="where"><code>telegram.go</code></div>
+<ul class="chips"><li>go-telegram/bot</li><li>long polling</li><li>zenity</li><li>notify-send</li></ul>
+<ul class="pts">
+<li><code>getUpdates?timeout=50</code>: Telegram answers the moment a message arrives. Outgoing only. Network error → retry after 1, 2, 4 … 30 s.</li>
+<li><b>Linking:</b> while <code>owner_id</code> is empty, a <code>/start</code> opens an Allow / Deny dialog on the laptop. Allow saves my id.</li>
+<li><b>Every update</b> (and every button tap) is ignored unless it's newer than the start, in a private chat, and from <code>owner_id</code>.</li>
+<li><b>Sending:</b> one queue, about 1 message per second, waits on HTTP 429; over 4096 characters split, over ~12 000 sent as <code>answer.md</code>.</li>
+</ul>
+</div>
+<div class="codebox"><div class="lbl">telegram.go: owner check and linking (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>func (b *Bot) allowed(m *models.Message) bool {
+	if m == nil || m.From == nil || time.Unix(int64(m.Date), 0).Before(b.start) ||
+		m.Chat.Type != "private" || m.Chat.ID != m.From.ID {
+		return false
+	}
+	if b.cfg.OwnerID == 0 &amp;&amp; m.Text == "/start" {
+		text := fmt.Sprintf("Allow %s (@%s, id %d)?", m.From.FirstName, m.From.Username, m.From.ID)
+		err := exec.Command("zenity", "--question", "--no-markup",
+			"--ok-label=Allow", "--cancel-label=Deny", "--text="+text).Run()
+		if err == nil {
+			b.cfg.OwnerID = m.From.ID
+			b.cfg.Save()
+			b.send(m.Chat.ID, "Linked ✓. Send /projects to begin.")
+		}
+		return false
+	}
+	if m.From.ID != b.cfg.OwnerID {
+		b.notifyStranger(m.From) // notify-send, at most once a minute per id
+		return false
+	}
+	return true
+}</code></pre></div>
+</article>
+
+<article class="part" id="p-sess">
+<div>
+<h3>Sessions</h3>
+<div class="where"><code>session.go</code></div>
+<ul class="chips"><li>os/exec</li><li>/proc</li></ul>
+<ul class="pts">
+<li><code>/projects</code> lists direct subfolders of <code>projects_dir</code> with status: ● working · ○ waiting · – closed.</li>
+<li>Tap a project → <b>Continue last conversation</b> (<code>claude --continue</code>) or <b>New conversation</b>.</li>
+<li><b>Already open?</b> Before starting, look in <code>/proc</code> for my <code>claude</code> processes whose working folder is this project and that the app didn't start. Found → "Claude is already open in boothpost on the PC. Continue anyway?"</li>
+<li><code>/stop</code> types <code>/exit</code> and replies with <code>cd &lt;project&gt; &amp;&amp; claude --continue</code> for the desk.</li>
+</ul>
+</div>
+<div class="codebox"><div class="lbl">session.go: already-open check (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>func openAtDesk(projectDir string, mine map[int]bool) bool {
+	dirs, _ := os.ReadDir("/proc")
+	for _, d := range dirs {
+		pid, err := strconv.Atoi(d.Name())
+		if err != nil || mine[pid] {
+			continue // not a process, or one the app started
+		}
+		exe, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+		cwd, _ := os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
+		if strings.Contains(filepath.Base(exe), "claude") &amp;&amp; cwd == projectDir {
+			return true
+		}
+	}
+	return false
+}</code></pre></div>
+</article>
+
+<article class="part" id="p-term">
+<div>
+<h3>Terminal: PTY and virtual screen</h3>
+<div class="where"><code>terminal.go</code></div>
+<ul class="chips"><li>creack/pty</li><li>charmbracelet/x/vt or hinshun/vt10x</li></ul>
+<ul class="pts">
+<li>Claude is started <b>once</b> per session in a PTY and stays running. <code>--continue</code> is only used here.</li>
+<li><b>Typing</b> = writing bytes to the PTY: prompts as bracketed paste (paste markers removed from the text), buttons as fixed key bytes.</li>
+<li><b>Reading</b> = one goroutine blocked on <code>ptmx.Read</code>; it wakes the moment Claude prints. Every byte goes into a terminal emulator that keeps the 80×40 screen.</li>
+<li>While Claude works, every 3 s, if the screen changed, one Telegram message is edited with the last ~25 lines and the elapsed time.</li>
+<li>Read error = session ended → "boothpost closed. Continue at the PC: <code>claude --continue</code>".</li>
+</ul>
+</div>
+<div>
+<div class="codebox"><div class="lbl">terminal.go: start (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>args := []string{"--settings", hooksJSON}
+if continueLast {
+	args = append(args, "--continue")
+}
+cmd := exec.Command("claude", args...)
+cmd.Dir = projectDir
+cmd.Env = append(os.Environ(), "TERM=xterm-256color", "PD_SESSION="+name)
+ptmx, err := pty.StartWithSize(cmd, &amp;pty.Winsize{Cols: 80, Rows: 40})</code></pre></div>
+<div class="codebox"><div class="lbl">terminal.go: typing and keys (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>var keys = map[string]string{
+	"enter": "\r", "esc": "\x1b", "ctrlc": "\x03", "mode": "\x1b[Z",
+	"1": "1", "2": "2", "3": "3",
+}
+
+func (s *Session) Type(text string) {
+	text = strings.NewReplacer("\x1b[200~", "", "\x1b[201~", "").Replace(text)
+	s.ptmx.Write([]byte("\x1b[200~" + text + "\x1b[201~")) // one paste
+	s.ptmx.Write([]byte("\r"))                              // Enter
+}
+
+func (s *Session) Key(id string) {
+	if k, ok := keys[id]; ok {
+		s.ptmx.Write([]byte(k))
+	}
+}</code></pre></div>
+<div class="codebox"><div class="lbl">terminal.go: reader + virtual screen (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>go func() {
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := s.ptmx.Read(buf) // sleeps until Claude prints
+		if err != nil {
+			s.closed() // Claude exited
+			return
+		}
+		s.mu.Lock()
+		s.screen.Write(buf[:n]) // terminal emulator keeps the 80×40 grid
+		s.changed = true        // the live message is edited at most every 3 s
+		s.mu.Unlock()
+	}
+}()</code></pre></div>
+</div>
+</article>
+
+<article class="part" id="p-hooks">
+<div>
+<h3>Hooks</h3>
+<div class="where"><code>hooks.go</code> · <code>hooks.json</code> · <code>hook.sock</code></div>
+<ul class="chips"><li>Claude Code hooks</li><li>unix socket</li></ul>
+<ul class="pts">
+<li>Claude is started with <code>--settings hooks.json</code>, so my own Claude settings stay untouched.</li>
+<li>Each hook runs <code>pocketdeskmkd hook</code>, which forwards the hook JSON plus <code>PD_SESSION</code> to <code>hook.sock</code> and always exits 0 within 2 s, so Claude never waits when the app is off.</li>
+</ul>
+<table><thead><tr><th>Event</th><th>Then</th></tr></thead><tbody>
+<tr><td><code>SessionStart</code></td><td>session ready for the first prompt</td></tr>
+<tr><td><code>Notification</code></td><td>screen snapshot + [1] [2] [3] [Esc] [Enter]; buttons expire with the next event</td></tr>
+<tr><td><code>Stop</code></td><td>read the answer, send it, live message → "✅ Done · 3m 10s"</td></tr>
+</tbody></table>
+</div>
+<div>
+<div class="codebox"><div class="lbl">hooks.json (written by the app)<button class="copy" type="button">Copy</button></div>
+<pre><code>{ "hooks": {
+  "SessionStart": [{ "hooks": [{ "type": "command", "command": "pocketdeskmkd hook", "timeout": 5 }] }],
+  "Notification": [{ "hooks": [{ "type": "command", "command": "pocketdeskmkd hook", "timeout": 5 }] }],
+  "Stop":         [{ "hooks": [{ "type": "command", "command": "pocketdeskmkd hook", "timeout": 5 }] }]
+} }</code></pre></div>
+<div class="codebox"><div class="lbl">hooks.go: forwarder (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>func forwardHook() { // always exits 0
+	in, _ := io.ReadAll(io.LimitReader(os.Stdin, 1&lt;&lt;20))
+	sock := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "pocketdeskmkd", "hook.sock")
+	c, err := net.DialTimeout("unix", sock, 2*time.Second)
+	if err != nil {
+		return // app not running: Claude carries on
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(2 * time.Second))
+	json.NewEncoder(c).Encode(map[string]any{
+		"session": os.Getenv("PD_SESSION"),
+		"event":   json.RawMessage(in),
+	})
+}</code></pre></div>
+</div>
+</article>
+
+<article class="part" id="p-answer">
+<div>
+<h3>Answer reader</h3>
+<div class="where"><code>answer.go</code></div>
+<ul class="chips"><li>JSONL</li><li>transcript_path</li></ul>
+<ul class="pts">
+<li>The <code>Stop</code> hook gives <code>transcript_path</code>: Claude's saved conversation in <code>~/.claude/projects/</code>.</li>
+<li>Walk back from the end to my last prompt and collect Claude's text since then.</li>
+<li>Sent as plain text, fenced code blocks in <code>&lt;pre&gt;</code>, everything else HTML-escaped.</li>
+<li>The transcript format is internal to Claude Code and may change: keep this small.</li>
+</ul>
+</div>
+<div class="codebox"><div class="lbl">answer.go (draft)<button class="copy" type="button">Copy</button></div>
+<pre><code>func lastAnswer(path string) string {
+	data, _ := os.ReadFile(path)
+	lines := bytes.Split(bytes.TrimSpace(data), []byte("\n"))
+	var parts []string
+	for i := len(lines) - 1; i &gt;= 0; i-- {
+		var e struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(lines[i], &amp;e) != nil {
+			continue
+		}
+		if e.Type == "user" &amp;&amp; isPrompt(e.Message.Content) {
+			break // reached my prompt
+		}
+		if e.Type == "assistant" {
+			parts = append([]string{textBlocks(e.Message.Content)}, parts...)
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n\n"))
+}</code></pre></div>
+</article>
+
+<article class="part" id="p-build">
+<div>
+<h3>Config and build</h3>
+<div class="where"><code>config.go</code> · <code>Makefile</code></div>
+<ul class="chips"><li>encoding/json</li><li>make</li></ul>
+<ul class="pts">
+<li>One file, <code>~/.config/pocketdeskmkd/config.json</code> (mode 0600): <code>bot_token</code>, <code>projects_dir</code>, <code>owner_id</code> (written on Allow), optional <code>cols</code>/<code>rows</code>.</li>
+<li><code>make install</code> builds the binary into <code>~/.local/bin/</code> and copies the app icon.</li>
+</ul>
+</div>
+<div>
+<div class="codebox"><div class="lbl">config.json<button class="copy" type="button">Copy</button></div>
+<pre><code>{ "bot_token": "123456:ABC…", "projects_dir": "/home/webook/Desktop/My projects" }</code></pre></div>
+<div class="codebox"><div class="lbl">Makefile<button class="copy" type="button">Copy</button></div>
+<pre><code>install:
+	go build -o ~/.local/bin/pocketdeskmkd .
+	install -m 644 pocketdeskmkd.desktop ~/.local/share/applications/</code></pre></div>
+</div>
+</article>
+
+</div>
+</section>
+
+<section class="band alt" id="files">
+<div class="wrap">
+<h2>Files</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>File</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td><code>~/.config/pocketdeskmkd/config.json</code></td><td>bot token, projects folder, my Telegram id, terminal size (mode 0600)</td></tr>
+<tr><td><code>~/.config/pocketdeskmkd/hooks.json</code></td><td>hook settings passed to Claude with <code>--settings</code></td></tr>
+<tr><td><code>~/.config/pocketdeskmkd/app.log</code></td><td>debug log (never the token)</td></tr>
+<tr><td><code>$XDG_RUNTIME_DIR/pocketdeskmkd/app.pid</code></td><td>lock + PID of the running app</td></tr>
+<tr><td><code>$XDG_RUNTIME_DIR/pocketdeskmkd/hook.sock</code></td><td>Claude's hooks → app (folder 0700)</td></tr>
+<tr><td><code>~/.claude/projects/</code></td><td>Claude's own saved conversations: answers are read here, <code>--continue</code> reopens them</td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin-top:16px">Repo: <code>main.go</code>, <code>telegram.go</code>, <code>session.go</code>, <code>terminal.go</code>, <code>hooks.go</code>, <code>answer.go</code>, <code>config.go</code>, <code>pocketdeskmkd.desktop</code>, <code>Makefile</code>, <code>docs/</code>.</p>
+</div>
+</section>
+
+<section class="band" id="commands">
+<div class="wrap">
+<h2>Commands</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>In Telegram</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>/projects</code></td><td>projects + status; pick one → Continue last / New</td></tr>
+<tr><td><code>/screen</code></td><td>snapshot of the active session's screen</td></tr>
+<tr><td><code>/keys</code></td><td>buttons: Enter, Esc, Ctrl+C, 1, 2, 3, Shift+Tab</td></tr>
+<tr><td><code>/stop</code></td><td>close Claude in the active project + the command to continue at the desk</td></tr>
+<tr><td>anything else</td><td>typed into Claude, including <code>/compact</code>, <code>/clear</code>, <code>/model</code></td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin-top:16px">On the laptop: click the icon to start, click it again to stop.</p>
+</div>
+</section>
+
+<section class="band alt" id="security">
+<div class="wrap">
+<h2>Security rules</h2>
+<p class="lead">My Telegram account can run Claude, and Claude can run commands on my laptop: treat it like a shell on the PC.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Rule</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>Only me</td><td>Only <code>owner_id</code>, set by my Allow click on the laptop. Telegram stamps the sender's id; it can't be faked. Groups disabled in BotFather (<code>/setjoingroups</code>).</td></tr>
+<tr><td>Everyone else ignored</td><td>Other users, groups and messages older than the app's start get no reply. Unknown users → desktop notification (at most once a minute each).</td></tr>
+<tr><td>My Telegram account</td><td>Two-Step Verification on. Phone lost: stop the app, set <code>"owner_id": 0</code>, link again.</td></tr>
+<tr><td>Bot token</td><td>In <code>config.json</code> (0600), never logged. A leak lets someone read and post as the bot, not command my laptop. Fix: BotFather <code>/revoke</code>.</td></tr>
+<tr><td>Telegram can read the chat</td><td>Bot chats aren't end-to-end encrypted. No secrets in the chat.</td></tr>
+<tr><td>What a message can do</td><td>Start <code>claude</code> with fixed arguments in a direct subfolder of <code>projects_dir</code>, type text as a paste, press a fixed key, read the screen and answers. Never a command line, never <code>sh -c</code>.</td></tr>
+<tr><td>The app</td><td>Runs as me, never root. No network port; outgoing only to <code>api.telegram.org</code>. Never starts by itself; stopping ends every Claude it started.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="build">
+<div class="wrap">
+<h2>Build order</h2>
+<p class="lead">The spike tests the risky parts with throwaway code first.</p>
+<div class="steps" id="ms"></div>
+</div>
+</section>
+
+<section class="band alt" id="open">
+<div class="wrap">
+<h2>Open decisions</h2>
+<ul class="pts">
+<li><b>Final name</b>: placeholder <code>pocketdeskmkd</code>.</li>
+<li><b>Terminal size</b>: 80×40 (proposed, readable on a phone) or wider.</li>
+</ul>
+<footer style="margin-top:28px">Source: PROJECT.md, docs/ARCHITECTURE.md, docs/SECURITY.md, docs/TASKS.md · 18 December 2026.</footer>
+</div>
+</section>
+
+<script>
+{
+const N = [
+  ['icon',30,50,150,50,'App icon','.desktop file','p-icon'],
+  ['inhibit',30,130,150,50,'systemd-inhibit','keeps laptop awake','p-icon'],
+  ['config',30,210,150,50,'config.json','token · folder · owner','p-build'],
+  ['zen',30,290,150,50,'zenity · notify-send','dialogs · alerts','p-bot'],
+  ['bot',225,70,170,50,'Telegram bot','long poll · owner check','p-bot'],
+  ['lock',405,70,170,50,'Start / stop','app.pid lock · SIGTERM','p-lock'],
+  ['sess',225,140,170,50,'Sessions','continue / new · /stop','p-sess'],
+  ['hookr',405,140,170,50,'Hook receiver','hook.sock','p-hooks'],
+  ['queue',225,210,170,50,'Send queue','1 msg/s · split','p-bot'],
+  ['check',405,210,170,50,'Already-open check','scans /proc','p-sess'],
+  ['term',225,280,170,50,'Terminal','PTY + virtual screen','p-term'],
+  ['answer',405,280,170,50,'Answer reader','transcript → text','p-answer'],
+  ['claude',210,410,170,50,'Claude Code','child in a PTY, as me','p-term'],
+  ['convo',420,410,170,50,'Saved conversations','~/.claude/projects','p-answer'],
+  ['hookcmd',210,500,170,50,'pocketdeskmkd hook','forwards hook JSON','p-hooks'],
+  ['desk',420,500,170,50,'Desk terminal','claude --continue','p-sess'],
+  ['tg',625,200,135,110,'Telegram','','p-bot'],
+  ['tgapp',800,90,170,44,'Telegram app','nothing else to install','p-bot'],
+  ['chat',800,150,170,44,'Bot chat','prompts · answers','p-bot'],
+  ['live',800,210,170,44,'Live screen','edited every 3 s','p-term'],
+  ['keys',800,270,170,44,'Key buttons','1 2 3 Esc Enter','p-term'],
+  ['cmds',800,330,170,44,'Commands','4 bot commands','p-sess']
+];
+const E = [
+  ['e-icon-inh','105,100 105,128','runs',112,118,'start'],
+  ['e-inh-app','180,155 208,155','starts',194,149,'middle'],
+  ['e-app-config','210,235 182,235','reads',196,229,'middle'],
+  ['e-app-zen','210,315 182,315','asks',196,309,'middle'],
+  ['e-bot-tg','310,70 310,30 692,30 692,198','long poll (outgoing only)',500,25,'middle'],
+  ['e-tg-phone','760,255 780,255 780,230 798,230','messages',770,272,'middle'],
+  ['e-term-claude','310,330 310,408','PTY',316,375,'start'],
+  ['e-claude-hookcmd','295,460 295,498','hooks',301,483,'start'],
+  ['e-hookcmd-hookr','295,550 295,580 600,580 600,165 577,165','hook.sock',596,390,'middle',-90],
+  ['e-claude-convo','380,435 418,435','saves',399,428,'middle'],
+  ['e-answer-convo','505,330 505,408','reads answer',512,375,'start'],
+  ['e-desk-convo','505,500 505,462','reopens',512,486,'start']
+];
+const FL = [
+ {n:'Setup', s:[
+  ['In Telegram, <b>@BotFather</b> → <code>/newbot</code> → copy the token. Then <code>/setjoingroups</code> → Disable.',['tg','tgapp'],['e-tg-phone']],
+  ['Write <code>~/.config/pocketdeskmkd/config.json</code> (mode 0600) with <code>bot_token</code> and <code>projects_dir</code>.',['config'],[]],
+  ['<code>make install</code>: binary into <code>~/.local/bin/</code>, app icon into the app menu.',['icon'],[]],
+  ['Click the icon. <code>systemd-inhibit</code> starts the app, which reads the config and starts polling Telegram.',['icon','inhibit','lock','config','bot'],['e-icon-inh','e-inh-app','e-app-config','e-bot-tg']],
+  ['From the phone, send <code>/start</code> to the bot. No owner is set yet, so the bot takes it as a link request.',['chat','tg','bot'],['e-tg-phone','e-bot-tg']],
+  ['A dialog on the laptop asks <b>"Allow &lt;my name&gt; (@username, id …)?"</b> → Allow. My id is saved as <code>owner_id</code>; the bot replies "Linked ✓".',['zen','config','bot','chat'],['e-app-zen','e-app-config','e-bot-tg','e-tg-phone']]
+ ]},
+ {n:'Start / stop', s:[
+  ['Click the icon. The app runs inside <code>systemd-inhibit</code>, so the laptop won\'t sleep, even with the lid closed.',['icon','inhibit'],['e-icon-inh','e-inh-app']],
+  ['The app locks <code>app.pid</code>, reads <code>config.json</code>, writes <code>hooks.json</code> and opens <code>hook.sock</code>.',['lock','config','hookr'],['e-app-config']],
+  ['It drops old Telegram messages, sends "🟢 Online" to me plus a desktop notification, and starts long polling.',['bot','tg','chat','zen'],['e-bot-tg','e-tg-phone','e-app-zen']],
+  ['Click the icon again. The new copy finds <code>app.pid</code> locked and asks "Stop pocketdeskmkd?".',['icon','lock','zen'],['e-app-zen']],
+  ['Yes → <code>SIGTERM</code>. The app sends "🔴 Offline", types <code>/exit</code> into each Claude, then <code>SIGHUP</code> / <code>SIGKILL</code> if needed.',['lock','term','claude','bot','chat'],['e-term-claude','e-bot-tg','e-tg-phone']],
+  ['The app exits and <code>systemd-inhibit</code> ends the sleep lock. Every conversation stays saved.',['inhibit','convo'],['e-claude-convo']]
+ ]},
+ {n:'Open a project', s:[
+  ['<code>/projects</code> → the bot lists the folders in <code>projects_dir</code> as buttons with their status.',['cmds','bot','sess','config'],['e-tg-phone','e-bot-tg']],
+  ['Tap <b>boothpost</b> → <b>[Continue last conversation] [New conversation]</b>.',['chat','sess'],['e-tg-phone']],
+  ['The app checks <code>/proc</code>: is Claude already open in that folder at the desk? If so, it asks before going on.',['check','desk'],[]],
+  ['It starts <code>claude --settings hooks.json --continue</code> in a PTY, 80×40, with <code>PD_SESSION=boothpost</code>.',['sess','term','claude','convo'],['e-term-claude','e-claude-convo']],
+  ['Claude\'s <code>SessionStart</code> hook runs <code>pocketdeskmkd hook</code> → <code>hook.sock</code>: the session is ready for the first prompt.',['claude','hookcmd','hookr'],['e-claude-hookcmd','e-hookcmd-hookr']]
+ ]},
+ {n:'Send a prompt', s:[
+  ['I send "fix the login bug". The bot checks it\'s from me and finds the active project.',['chat','tg','bot'],['e-tg-phone','e-bot-tg']],
+  ['The text is written into the PTY as one bracketed paste, then Enter: Claude sees me typing.',['term','claude'],['e-term-claude']],
+  ['A goroutine blocked on <code>ptmx.Read</code> wakes on every bit of output and feeds the virtual screen.',['term','claude'],['e-term-claude']],
+  ['Every 3 s, if the screen changed, one Telegram message is edited with the last lines and the elapsed time.',['term','queue','bot','live'],['e-bot-tg','e-tg-phone']],
+  ['Claude finishes: its <code>Stop</code> hook reaches <code>hook.sock</code> with <code>transcript_path</code>.',['claude','hookcmd','hookr'],['e-claude-hookcmd','e-hookcmd-hookr']],
+  ['The answer reader takes Claude\'s text since my prompt from the saved conversation and sends it; the live message becomes "✅ Done".',['answer','convo','queue','bot','chat'],['e-answer-convo','e-bot-tg','e-tg-phone']]
+ ]},
+ {n:'Claude needs me', s:[
+  ['Claude asks for permission. Its <code>Notification</code> hook reaches <code>hook.sock</code>.',['claude','hookcmd','hookr'],['e-claude-hookcmd','e-hookcmd-hookr']],
+  ['The bot sends a snapshot of the virtual screen with buttons <b>[1] [2] [3] [Esc] [Enter]</b>.',['term','queue','bot','keys'],['e-bot-tg','e-tg-phone']],
+  ['I tap <b>1</b>. The tap is checked like a message, and the byte <code>1</code> is written to the PTY.',['keys','bot','term','claude'],['e-tg-phone','e-bot-tg','e-term-claude']],
+  ['When the next hook arrives, the old buttons answer "expired".',['hookr','keys'],[]]
+ ]},
+ {n:'Phone → desk', s:[
+  ['<code>/stop</code> → the app types <code>/exit</code>; Claude saves and closes.',['cmds','bot','term','claude','convo'],['e-tg-phone','e-bot-tg','e-term-claude','e-claude-convo']],
+  ['The bot replies: <code>cd ~/Desktop/My\\ projects/boothpost &amp;&amp; claude --continue</code>.',['bot','chat'],['e-bot-tg','e-tg-phone']],
+  ['At the desk I run it: Claude reopens the same conversation with everything from the phone.',['desk','convo'],['e-desk-convo']],
+  ['Back to the phone later: exit Claude at the desk, then project → <b>Continue last</b>. The already-open check makes sure the desk copy is closed.',['desk','check','sess','chat'],['e-tg-phone']]
+ ]},
+ {n:'Stranger', s:[
+  ['Someone finds the bot and sends <code>/start</code>.',['tg','bot'],['e-bot-tg']],
+  ['Their id isn\'t <code>owner_id</code>, so the message is dropped without a reply. They can\'t tell anything is there.',['bot'],[]],
+  ['A desktop notification tells me "Unknown Telegram user tried to use your bot" (at most once a minute per person).',['bot','zen'],['e-app-zen']],
+  ['Before I\'ve linked, their <code>/start</code> would open the Allow dialog with <b>their</b> name and id: I click Deny.',['zen','config'],['e-app-zen']]
+ ]}
+];
+
+const svg = document.getElementById('dia');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let h = `<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7d93cc"/></marker>
+<marker id="aron" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e0115f"/></marker>
+</defs>`;
+h += `<g class="frame"><rect x="10" y="10" width="600" height="585" rx="16"/><text x="24" y="40">Ubuntu laptop (home, behind CGNAT)</text></g>`;
+h += `<g class="frame"><rect x="785" y="40" width="200" height="520" rx="30"/><text x="885" y="70" text-anchor="middle">My phone</text><line x1="855" y1="540" x2="915" y2="540" stroke="#3d5694" stroke-width="4" stroke-linecap="round"/></g>`;
+h += `<g class="grp"><rect x="210" y="50" width="380" height="295" rx="12"/><text x="580" y="64" text-anchor="end">pocketdeskmkd (one Go binary)</text></g>`;
+for (const [id, pts, lb, lx, ly, an, rot] of E) {
+  const tr = rot ? ` transform="rotate(${rot} ${lx} ${ly})"` : '';
+  h += `<g class="ed" data-id="${id}"><path d="M${pts.replace(/ /g,' L')}"/><text x="${lx}" y="${ly}" text-anchor="${an}"${tr}>${esc(lb)}</text></g>`;
+}
+for (const [id, x, y, w, ht, t, s] of N) {
+  if (id === 'tg') {
+    h += `<g class="nd" data-id="tg" tabindex="0" role="button" aria-label="Telegram"><rect x="${x}" y="${y}" width="${w}" height="${ht}" rx="40"/><text class="t" x="${x+w/2}" y="${y+45}" text-anchor="middle">Telegram</text><text class="s" x="${x+w/2}" y="${y+63}" text-anchor="middle">api.telegram.org</text><text class="s" x="${x+w/2}" y="${y+78}" text-anchor="middle">(their servers)</text></g>`;
+    continue;
+  }
+  const ty = ht > 46 ? 21 : 18, sy = ht > 46 ? 38 : 34;
+  h += `<g class="nd" data-id="${id}" tabindex="0" role="button" aria-label="${esc(t)}"><rect x="${x}" y="${y}" width="${w}" height="${ht}" rx="8"/><text class="t" x="${x+12}" y="${y+ty}">${esc(t)}</text><text class="s" x="${x+12}" y="${y+sy}">${esc(s)}</text></g>`;
+}
+svg.innerHTML = h;
+
+const partOf = Object.fromEntries(N.map(n => [n[0], n[7]]));
+const jump = g => document.getElementById(partOf[g.dataset.id])?.scrollIntoView();
+svg.addEventListener('click', e => { const g = e.target.closest('.nd'); if (g) jump(g); });
+svg.addEventListener('keydown', e => {
+  const g = e.target.closest('.nd');
+  if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); jump(g); }
+});
+
+const tabs = document.getElementById('tabs'), ft = document.getElementById('ftitle'), sc = document.getElementById('scount'),
+      st = document.getElementById('stxt'), sl = document.getElementById('slist'),
+      pv = document.getElementById('prev'), nx = document.getElementById('next');
+let f = 0, i = 0;
+tabs.innerHTML = FL.map((x, k) => `<button type="button" data-k="${k}" aria-pressed="false">${esc(x.n)}</button>`).join('');
+
+function show() {
+  const fl = FL[f], s = fl.s[i];
+  tabs.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', k === f));
+  ft.textContent = fl.n;
+  sc.textContent = `Step ${i + 1} of ${fl.s.length}`;
+  st.innerHTML = s[0];
+  sl.innerHTML = fl.s.map((x, k) => `<li tabindex="0" data-k="${k}" class="${k === i ? 'cur' : ''}">${x[0].replace(/<[^>]+>/g, '')}</li>`).join('');
+  pv.disabled = f === 0 && i === 0;
+  nx.disabled = f === FL.length - 1 && i === fl.s.length - 1;
+  nx.textContent = i === fl.s.length - 1 && f < FL.length - 1 ? 'Next flow' : 'Next';
+  svg.classList.add('dim');
+  svg.querySelectorAll('.nd').forEach(g => g.classList.toggle('on', s[1].includes(g.dataset.id)));
+  svg.querySelectorAll('.ed').forEach(g => g.classList.toggle('on', s[2].includes(g.dataset.id)));
+}
+function step(d) {
+  const len = FL[f].s.length;
+  if (d > 0) { if (i < len - 1) i++; else if (f < FL.length - 1) { f++; i = 0; } }
+  else { if (i > 0) i--; else if (f > 0) { f--; i = FL[f].s.length - 1; } }
+  show();
+}
+tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; f = +b.dataset.k; i = 0; show(); });
+sl.addEventListener('click', e => { const li = e.target.closest('li'); if (!li) return; i = +li.dataset.k; show(); });
+sl.addEventListener('keydown', e => { const li = e.target.closest('li'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); i = +li.dataset.k; show(); sl.children[i]?.focus(); } });
+pv.addEventListener('click', () => step(-1));
+nx.addEventListener('click', () => step(1));
+document.querySelector('.stage').addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') { step(1); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
+});
+show();
+
+const M = [
+  ['0. Setup',['Install Go; git init (private)','Bot from BotFather, groups disabled; Telegram Two-Step Verification on','config.json with token + projects folder'],''],
+  ['1. Spike (throwaway)',['claude in a PTY: paste, Enter submits; screen correct at 80×40','Hooks reach hook.sock with PD_SESSION','Answer read from transcript_path','Phone message on mobile data arrives within ~2 s','/exit then claude --continue restores the conversation','systemd-inhibit keeps the laptop awake, lid closed'],'spike'],
+  ['2. App',['Start / second click stops; Online / Offline','Linking: first /start → Allow → owner_id','Owner check; unknown-user notification','Send queue: rate limit, 429, splitting'],''],
+  ['3. Claude',['/projects → Continue last / New; already-open check','PTY + virtual screen + reader; typing; key buttons','Live screen message','Stop → answer; Notification → snapshot + buttons','/screen, /keys, /stop; stopping ends sessions'],''],
+  ['4. Done',['Makefile + .desktop file; use it for a week','Quick check against docs/SECURITY.md'],'']
+];
+document.getElementById('ms').innerHTML = M.map(m => `<div class="ms ${m[2]}"><h3>${esc(m[0])}</h3><ul>${m[1].map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+
+document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+  const pre = b.closest('.codebox').querySelector('pre');
+  try { await navigator.clipboard.writeText(pre.innerText); b.textContent = 'Copied'; }
+  catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+}));
+}
+</script>
+</body>
+</html>

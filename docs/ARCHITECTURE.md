@@ -1,0 +1,125 @@
+# Architecture
+
+> Part of [PROJECT.md](../PROJECT.md). Last updated: 2026-12-18
+
+## 1. Parts and files
+
+| Part | Job |
+|---|---|
+| `pocketdeskmkd` (one Go binary, runs as me) | Telegram bot, one PTY + virtual screen per session, hook socket, answer reader |
+| Claude Code (one process per open session) | Child of the app in a PTY, in the project folder |
+| `~/.claude/projects/` | Claude's saved conversations: answers are read from here; `--continue` reopens them |
+| Telegram | Carries messages between my phone and the bot |
+
+| File | Holds |
+|---|---|
+| `~/.config/pocketdeskmkd/config.json` (0600) | `bot_token`, `projects_dir`, `owner_id` (written on first Allow), optional `cols`/`rows` (80×40) |
+| `~/.config/pocketdeskmkd/hooks.json` | hook settings passed to Claude with `--settings` (written by the app) |
+| `~/.config/pocketdeskmkd/app.log` | debug log |
+| `$XDG_RUNTIME_DIR/pocketdeskmkd/app.pid` | lock + PID of the running app |
+| `$XDG_RUNTIME_DIR/pocketdeskmkd/hook.sock` | Claude's hooks → app (folder 0700) |
+
+No network port. Outgoing: `api.telegram.org:443` only.
+
+## 2. Start and stop
+
+The app icon (`~/.local/share/applications/pocketdeskmkd.desktop`) runs:
+```
+systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="Claude from phone" pocketdeskmkd
+```
+`systemd-inhibit` keeps the laptop awake for as long as the app runs.
+
+**Start:**
+1. Try to lock `app.pid` (`flock`).
+   - **Locked by a running app** → `zenity --question "Stop pocketdeskmkd?"` → Yes → send `SIGTERM` to that PID → exit.
+2. Read `config.json`, write `hooks.json`, open `hook.sock`.
+3. Telegram: `getMe` → `deleteWebhook?drop_pending_updates=true` (drops old messages) → `startTime = now` → "🟢 Online" (to me, if linked) → `notify-send "pocketdeskmkd online"` → long polling.
+
+**Stop** (`SIGTERM` from the second click):
+1. "🔴 Offline", stop polling.
+2. Each session: `Esc` if busy, type `/exit`, wait up to 10 s; then `SIGHUP` to its process group, `SIGKILL` after 5 s.
+3. Exit.
+
+## 3. Telegram
+
+- **Long polling:** `getUpdates?timeout=50`. Telegram answers as soon as a message arrives. Network error → retry after 1, 2, 4 … 30 s.
+- **Linking (once):** while `owner_id` is empty, a `/start` in a private chat opens
+  `zenity --question --no-markup --ok-label=Allow --cancel-label=Deny --text "Allow <name> (@<username>, id <id>)?"`
+  (one dialog at a time). Allow → `owner_id` saved → "Linked ✓". Deny → nothing saved.
+- **Every update** is ignored unless: `date >= startTime`, private chat, `from.id == owner_id`, `chat.id == from.id`. Same for button taps. Unknown user → `notify-send` (at most once per minute per id).
+- **Sending:** one queue, about 1 message per second; on HTTP 429 wait `retry_after`; live edits merged. Over 4096 characters → split; over ~12 000 → `answer.md`.
+
+| Command | Action |
+|---|---|
+| `/projects` | folders in `projects_dir` + status → buttons → **[Continue last] [New]** |
+| `/screen` | virtual screen as text in `<pre>` |
+| `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, Shift+Tab |
+| `/stop` | type `/exit` → reply `cd <project> && claude --continue` |
+| anything else | typed into Claude (also `/compact`, `/clear`, …) |
+
+## 4. Terminal
+
+```
+Telegram message ─► ptmx.Write ─► PTY ─► claude's keyboard
+live message     ◄─ virtual screen ◄─ ptmx.Read ◄─ PTY ◄─ claude's screen
+```
+Writing to the PTY = typing. Reading = what Claude prints; the read blocks until output appears (no polling). Claude is started once per session and stays running.
+
+**Start a session:**
+```go
+args := []string{"--settings", hooksJSON}
+if continueLast { args = append(args, "--continue") }
+cmd := exec.Command("claude", args...)
+cmd.Dir = projectDir
+cmd.Env = append(os.Environ(), "TERM=xterm-256color", "PD_SESSION="+name)
+ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 40})
+```
+- Only direct subfolders of `projects_dir`.
+- Before starting: any of my `claude` processes (from `/proc`) whose working folder is this project and that isn't the app's own → "Claude is already open in boothpost on the PC. Continue anyway?"
+- First prompt waits for the `SessionStart` hook.
+
+**Typing:**
+| What | Bytes |
+|---|---|
+| Prompt | `ESC[200~` + text (paste markers removed) + `ESC[201~`, then `\r` |
+| Enter / Esc / Ctrl+C / Shift+Tab | `\r` / `\x1b` / `\x03` / `\x1b[Z` |
+| 1 / 2 / 3 | `1` / `2` / `3` |
+
+**Virtual screen:** every byte read goes into the terminal emulator (80×40 grid). While Claude works, every 3 s, if the grid changed, one Telegram message is edited with its last ~25 lines + elapsed time. `/screen` and "needs me" use the same grid.
+
+**Session ends** (`/exit`, crash) → read error → process reaped → "boothpost closed. Continue at the PC: `claude --continue`".
+
+## 5. Hooks and answers
+
+`hooks.json` runs the app's own binary for three events:
+```json
+{ "type": "command", "command": "pocketdeskmkd hook", "timeout": 5 }
+```
+`pocketdeskmkd hook` reads the hook JSON from stdin, adds `PD_SESSION`, sends it to `hook.sock`, always exits 0 within 2 s (so Claude never waits when the app is off).
+
+| Event | Then |
+|---|---|
+| `SessionStart` | session ready |
+| `Notification` | screen snapshot + [1] [2] [3] [Esc] [Enter] (buttons expire with the next event) |
+| `Stop` | read the answer, send it, live message → "✅ Done · 3m 10s" |
+
+**Answer:** from `transcript_path` (JSONL), walk back to the last user prompt, collect the assistant's text. Sent as plain text, fenced code blocks in `<pre>`, everything else HTML-escaped.
+
+## 6. Build and install
+
+`Makefile`:
+```make
+install:
+	go build -o ~/.local/bin/pocketdeskmkd .
+	install -m 644 pocketdeskmkd.desktop ~/.local/share/applications/
+```
+
+## 7. Spike: check first
+
+1. Bracketed paste into Claude in a PTY; Enter submits.
+2. The Go terminal emulator shows Claude's screen correctly at 80×40.
+3. `SessionStart`, `Notification`, `Stop` hooks fire with `--settings`; `PD_SESSION` arrives.
+4. The answer reads reliably from `transcript_path` (internal format, may change: keep the reader small).
+5. `/exit` then `claude --continue` restores the conversation.
+6. `systemd-inhibit` from the app icon keeps the laptop awake with the lid closed.
+7. Long polling reconnects after Wi-Fi drops; messages arrive within ~2 s on mobile data.

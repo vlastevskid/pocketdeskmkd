@@ -1,0 +1,155 @@
+# My Finest Creation — Claude Code from my phone, through Telegram
+
+> Status: **planning only**. Nothing is built yet. Personal tool, **only for me** (not published).
+> Working name: `pocketdeskmkd` ("mkd" = made in Macedonia 🇲🇰).
+> Last updated: 2026-12-18
+>
+> More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/TASKS.md](docs/TASKS.md) · [docs/how-it-works.html](docs/how-it-works.html)
+
+---
+
+## 1. What it is
+
+**One small Go program** on my Linux laptop that lets me use **Claude Code on the laptop** from my phone, **from anywhere**, by chatting with **my own private Telegram bot**.
+
+- The laptop stays at home, on. I go out and chat with the bot on mobile data.
+- Nothing to install on the phone: Telegram is the interface.
+- Works behind my provider's CGNAT: the laptop only connects **out** to Telegram.
+- The program runs Claude in its own terminal (PTY), types my messages into it, and watches its screen live.
+- Start on the phone, continue at the desk with `claude --continue`, and back.
+
+---
+
+## 2. Rules
+
+1. Claude Code only. Only my Telegram account.
+2. One Go binary. No Docker, tmux, database, tray, web page or installer.
+3. Claude runs as a child of the app in a PTY, as me, with my tools and Claude login.
+4. Telegram long polling only: outgoing connections, no open port.
+5. **Click the app icon = start. Click it again = stop.** No autostart.
+6. Stopping the app ends its Claude sessions; conversations stay saved.
+7. A conversation is open either in the app or at the desk, never both (the app checks).
+8. The laptop stays awake while the app runs.
+9. Linux (my Ubuntu laptop). Security: [docs/SECURITY.md](docs/SECURITY.md).
+
+---
+
+## 3. How it works
+
+```
+ Home (behind CGNAT)                                           Anywhere
+┌──────────────────────────────────────────────┐            ┌──────────────────┐
+│ Ubuntu laptop                                │            │ Phone            │
+│                                              │            │  Telegram app    │
+│  pocketdeskmkd (runs as me, kept awake)      │            │   my bot chat    │
+│   ├─ Telegram bot (long polling) ────────────┼── HTTPS ─► │   prompts        │
+│   │                              out only    │  Telegram  │   live screen    │
+│   ├─ PTY per project ⇄ claude (live)         │            │   answers        │
+│   └─ hook.sock ◄── Claude hooks              │            │   key buttons    │
+│                                              │            └──────────────────┘
+│  ~/.claude/projects/… (saved conversations)  │
+└──────────────────────────────────────────────┘
+```
+- **Out of the home network:** the bot keeps asking Telegram for new messages (outgoing only).
+- **Typing:** my message is written into Claude's terminal as if I typed it.
+- **Watching:** Claude's output arrives live; a virtual screen in Go knows what's on it.
+- **Done / needs me:** Claude's hooks tell the app; the answer is read from Claude's saved conversation.
+- **Privacy:** Telegram can read the bot chat (not end-to-end encrypted).
+
+---
+
+## 4. Flows
+
+### 4.1 Setup (once)
+1. Telegram → **@BotFather** → `/newbot` → copy the token. Then `/setjoingroups` → **Disable**.
+2. Write `~/.config/pocketdeskmkd/config.json` (mode 0600):
+   ```json
+   { "bot_token": "123456:ABC…", "projects_dir": "/home/webook/Desktop/My projects" }
+   ```
+3. `make install` → binary to `~/.local/bin/`, app icon to the app menu.
+4. Click the icon, send `/start` to the bot from my phone → laptop dialog **"Allow Andrej (@username, id 123456789)?"** → **Allow**. My id is saved in `config.json`; the bot obeys only me from now on.
+
+### 4.2 Every day
+- **Click the icon** → notification and Telegram message **"🟢 Online"**. Leave the laptop on, plugged in, go out.
+- **Click the icon again** → "Stop pocketdeskmkd?" → **Yes** → **"🔴 Offline"**.
+- Messages sent while it was off are dropped when it starts (never run late).
+
+### 4.3 Using Claude
+1. `/projects` → project buttons with status (● working · ○ waiting · – closed).
+2. Tap a project → **[Continue last conversation] [New conversation]**.
+3. Send a message → typed into Claude as one prompt. While Claude works, it queues it (like typing at the desk).
+4. While Claude works: one message updating itself with the last lines of the screen + elapsed time.
+5. Done: the answer as message(s); very long ones as a `.md` file.
+6. Claude needs me: screen snapshot + buttons **[1] [2] [3] [Esc] [Enter]**.
+7. Other text starting with `/` (`/compact`, `/clear`, `/model`…) goes straight to Claude.
+
+| Bot command | Does |
+|---|---|
+| `/projects` | projects + status; pick one |
+| `/screen` | snapshot of the active session |
+| `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, Shift+Tab |
+| `/stop` | close Claude in the active project + the command to continue at the desk |
+
+### 4.4 Phone ⇄ desk
+- **Phone → desk:** `/stop` → bot replies `cd ~/Desktop/My\ projects/boothpost && claude --continue`.
+- **Desk → phone:** exit Claude at the desk → bot: project → **Continue last conversation**.
+- Claude already open in that folder at the desk → the bot warns first.
+
+---
+
+## 5. v1 vs later
+
+**v1:** everything above.
+
+**Later, only if I miss it:** pick older conversations from Telegram · send photos/files to Claude · Allow/Deny buttons with the exact command · hide secrets in answers · rich formatting.
+
+---
+
+## 6. Tech
+
+| Part | Tech |
+|---|---|
+| App | Go, one binary |
+| Telegram | Bot API long polling, `github.com/go-telegram/bot` |
+| Terminal | `github.com/creack/pty` |
+| Virtual screen | Go terminal emulator (`github.com/charmbracelet/x/vt` or `github.com/hinshun/vt10x`) |
+| Done / needs me | Claude Code hooks → `pocketdeskmkd hook` → `hook.sock` |
+| Answers | Claude's saved conversation (`transcript_path`) |
+| Keep awake | `systemd-inhibit` in the app icon's command |
+| Dialogs / notifications | `zenity` / `notify-send` (both come with Ubuntu) |
+| Config | `~/.config/pocketdeskmkd/config.json` |
+
+Three Go libraries, three tools Ubuntu already has.
+
+### Repo layout
+```
+/main.go                 start, stop-on-second-click, `hook` subcommand
+/telegram.go             polling, owner check, commands, buttons, send queue
+/session.go              projects, continue / new, already-open check, stop
+/terminal.go             PTY + virtual screen, typing, keys, snapshots
+/hooks.go                hook.sock receiver
+/answer.go               transcript reader, splitting
+/config.go               config.json
+/pocketdeskmkd.desktop
+/Makefile                build + install
+/docs/
+```
+
+---
+
+## 7. Open decisions
+1. Final name.
+2. Terminal size: 80×40 (proposed) or wider.
+
+---
+
+## 8. Decision log
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-16/17 | No central server, no multi-agent manager, no Remote Control, no plain SSH | I host nothing; Remote Control ties to the Claude account owner; SSH isn't phone-friendly. |
+| 2026-12-18 | No Tailscale, domain, ngrok, Cloudflare, Tor, WireGuard, port forwarding | Home line is behind CGNAT; no accounts, servers, router changes or extra apps. |
+| 2026-12-18 | **Telegram bot, long polling** | Works behind CGNAT; Telegram is already on the phone. Cost: Telegram can read the chat. |
+| 2026-12-18 | **One Go binary, Claude in its own PTY** (no Docker, no tmux) | Simplest; Claude runs as me with all my tools. |
+| 2026-12-18 | Stopping ends sessions; handover via `claude --continue` | Simplest; Claude saves conversations. |
+| 2026-12-18 | **Only for me:** no installer, releases, tray, web page, database, QR linking | Config file + `make install`; click to start/stop; first `/start` + Allow links my account. |
