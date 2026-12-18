@@ -3,16 +3,16 @@
 > Part of [PROJECT.md](../PROJECT.md). Last updated: 2026-12-18
 
 ## 0. Setup
-- [ ] Install Go; `git init` (private)
+- [x] Install Go; `git init` (private)
 - [ ] Bot from @BotFather (`/setjoingroups` → Disable); Telegram Two-Step Verification on
 - [ ] `config.json` with token + projects folder
 
 ## 1. Spike (throwaway)
-- [ ] `claude` in a PTY: paste a prompt, Enter submits; virtual screen correct at 80×40
-- [ ] Hooks (`SessionStart`, `Notification`, `Stop`) reach `hook.sock` with `PD_SESSION`
-- [ ] Answer read from `transcript_path`
+- [x] `claude` in a PTY: paste a prompt, Enter submits; virtual screen correct at 80×40
+- [x] Hooks (`SessionStart`, `Notification`, `Stop`) reach `hook.sock` with `PD_SESSION`
+- [x] Answer read from `transcript_path`
 - [ ] Message from the phone on mobile data arrives within ~2 s
-- [ ] `/exit` then `claude --continue` restores the conversation
+- [x] `/exit` then `claude --continue` restores the conversation
 - [ ] `systemd-inhibit` keeps the laptop awake with the lid closed
 
 ## 2. App
