@@ -1,0 +1,16 @@
+{"type":"permission-mode","permissionMode":"auto","sessionId":"s1"}
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"First question"},"uuid":"u1","origin":{"kind":"human"},"promptSource":"typed"}
+{"parentUuid":"u1","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Old answer, not wanted."}]},"uuid":"a1"}
+{"type":"file-history-snapshot","messageId":"m1","snapshot":{}}
+{"parentUuid":"a1","isSidechain":false,"type":"user","message":{"role":"user","content":"Create the file and show me the code"},"uuid":"u2","origin":{"kind":"human"},"promptSource":"typed"}
+{"type":"attachment","attachment":{"type":"queued_command"},"isSidechain":false,"uuid":"x1"}
+{"parentUuid":"u2","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"abc"}]},"uuid":"a2"}
+{"parentUuid":"a2","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I'll create it."}]},"uuid":"a3"}
+{"parentUuid":"a3","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"touch a.txt"}}]},"uuid":"a4"}
+{"parentUuid":"a4","isSidechain":false,"type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":"(Bash completed with no output)","is_error":false}]},"uuid":"u3"}
+{"parentUuid":"u3","isSidechain":true,"type":"user","message":{"role":"user","content":"subagent prompt, not mine"},"uuid":"s1"}
+{"parentUuid":"s1","isSidechain":true,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"subagent text, not wanted"}]},"uuid":"s2"}
+{"parentUuid":"u3","isSidechain":false,"type":"user","isMeta":true,"message":{"role":"user","content":"<system-reminder>meta, not a prompt</system-reminder>"},"uuid":"u4"}
+{"parentUuid":"u4","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done:\n\n```go\nfmt.Println(\"<hi>\")\n```"}]},"uuid":"a5"}
+{"type":"system","subtype":"turn_duration","durationMs":3000}
+{"type":"last-prompt","lastPrompt":"Create the file and show me the code"}

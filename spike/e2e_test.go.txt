@@ -1,0 +1,298 @@
+// Throwaway end-to-end check used during the build (fake Telegram + real claude).
+// To run it again: copy it to ../e2e_test.go and see the comment below.
+
+//go:build e2e
+
+// Throwaway end-to-end check: the real app and real claude, against a fake
+// Telegram server. Run: PD_E2E_PROJECTS=<dir> go test -tags e2e -run E2E -v
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const me = 111
+
+type rec struct {
+	method, text, markup string
+	msgID                int
+	date                 int64
+}
+
+type fakeTG struct {
+	mu      sync.Mutex
+	updates []map[string]any
+	nextUpd int
+	nextMsg int
+	recs    []rec
+}
+
+func (f *fakeTG) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	r.ParseMultipartForm(10 << 20)
+	method := r.URL.Path[strings.LastIndexByte(r.URL.Path, '/')+1:]
+	reply := func(v any) {
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": v})
+	}
+	switch method {
+	case "getMe":
+		reply(map[string]any{"id": 1, "is_bot": true, "first_name": "bot", "username": "bot"})
+	case "deleteWebhook", "answerCallbackQuery":
+		reply(true)
+	case "getUpdates":
+		off, _ := strconv.Atoi(r.FormValue("offset"))
+		deadline := time.Now().Add(time.Second)
+		for {
+			f.mu.Lock()
+			var out []map[string]any
+			for _, u := range f.updates {
+				if u["update_id"].(int) >= off {
+					out = append(out, u)
+				}
+			}
+			f.mu.Unlock()
+			if len(out) > 0 || time.Now().After(deadline) {
+				if out == nil {
+					out = []map[string]any{}
+				}
+				reply(out)
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	default:
+		f.mu.Lock()
+		id, _ := strconv.Atoi(r.FormValue("message_id"))
+		if method == "sendMessage" || method == "sendDocument" {
+			f.nextMsg++
+			id = f.nextMsg
+		}
+		now := time.Now().Unix()
+		text := r.FormValue("text") + r.FormValue("caption")
+		if method == "sendDocument" {
+			if fh, _, err := r.FormFile("document"); err == nil {
+				buf := make([]byte, 1<<20)
+				n, _ := fh.Read(buf)
+				text += fmt.Sprintf(" [file %d bytes]", n)
+			}
+		}
+		f.recs = append(f.recs, rec{method, text, r.FormValue("reply_markup"), id, now})
+		f.mu.Unlock()
+		reply(map[string]any{"message_id": id, "date": now, "chat": map[string]any{"id": me, "type": "private"}, "text": text})
+	}
+}
+
+func (f *fakeTG) push(u map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextUpd++
+	u["update_id"] = f.nextUpd
+	f.updates = append(f.updates, u)
+}
+
+func (f *fakeTG) say(from int64, text string) {
+	f.push(map[string]any{"message": map[string]any{"message_id": 9000 + f.nextUpd, "date": time.Now().Unix(),
+		"chat": map[string]any{"id": from, "type": "private"}, "from": map[string]any{"id": from, "first_name": "X"}, "text": text}})
+}
+
+func (f *fakeTG) tap(r rec, label string, t *testing.T) {
+	time.Sleep(500 * time.Millisecond) // a person needs time to see the message
+	var m struct {
+		InlineKeyboard [][]struct {
+			Text         string `json:"text"`
+			CallbackData string `json:"callback_data"`
+		} `json:"inline_keyboard"`
+	}
+	json.Unmarshal([]byte(r.markup), &m)
+	for _, row := range m.InlineKeyboard {
+		for _, b := range row {
+			if strings.Contains(b.Text, label) {
+				f.push(map[string]any{"callback_query": map[string]any{"id": "cq", "chat_instance": "x",
+					"from": map[string]any{"id": me, "first_name": "Me"}, "data": b.CallbackData,
+					"message": map[string]any{"message_id": r.msgID, "date": r.date, "chat": map[string]any{"id": me, "type": "private"}}}})
+				return
+			}
+		}
+	}
+	t.Fatalf("no button %q in %q", label, r.markup)
+}
+
+// wait returns the first record after index *from that matches.
+func (f *fakeTG) wait(t *testing.T, from *int, timeout time.Duration, what string, match func(rec) bool) rec {
+	t.Helper()
+	end := time.Now().Add(timeout)
+	for time.Now().Before(end) {
+		f.mu.Lock()
+		for i := *from; i < len(f.recs); i++ {
+			if match(f.recs[i]) {
+				*from = i + 1
+				r := f.recs[i]
+				f.mu.Unlock()
+				return r
+			}
+		}
+		f.mu.Unlock()
+		time.Sleep(100 * time.Millisecond)
+	}
+	f.dump(t)
+	t.Fatalf("timeout waiting for %s", what)
+	return rec{}
+}
+
+func (f *fakeTG) dump(t *testing.T) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.recs {
+		t.Logf("%-22s #%d %q %s", r.method, r.msgID, r.text, r.markup)
+	}
+}
+
+func has(method, s string) func(rec) bool {
+	return func(r rec) bool { return r.method == method && strings.Contains(r.text, s) }
+}
+
+func TestE2E(t *testing.T) {
+	projects := os.Getenv("PD_E2E_PROJECTS")
+	if projects == "" {
+		t.Skip("PD_E2E_PROJECTS not set")
+	}
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "pd")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	os.Setenv("XDG_RUNTIME_DIR", tmp)
+	rdir, _ := runtimeDir()
+
+	f := &fakeTG{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	telegramURL = srv.URL
+
+	cfgPath := filepath.Join(tmp, "config.json")
+	os.WriteFile(cfgPath, []byte(`{"bot_token":"1:x","projects_dir":"`+projects+`","owner_id":111}`), 0o600)
+	cfg, err := loadConfig(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks := filepath.Join(tmp, "hooks.json")
+	writeHooks(hooks, bin)
+	app := newApp(cfg, cfgPath, hooks)
+	ln, err := listenHooks(filepath.Join(rdir, "hook.sock"), app.onHook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { app.run(ctx); close(done) }()
+	defer func() { cancel(); <-done; f.dump(t) }()
+
+	i := 0
+	f.wait(t, &i, 20*time.Second, "online", has("sendMessage", "Online"))
+
+	step := func(s string) { t.Logf("--- %s", s) }
+	step("projects → new conversation")
+	f.say(me, "/projects")
+	r := f.wait(t, &i, 10*time.Second, "projects", has("sendMessage", "Projects"))
+	f.tap(r, "spikeproj", t)
+	r = f.wait(t, &i, 10*time.Second, "choice", has("sendMessage", "spikeproj"))
+	f.tap(r, "New", t)
+	f.wait(t, &i, 30*time.Second, "ready", has("sendMessage", "ready"))
+
+	step("prompt → live → done → answer")
+	f.say(me, "Reply with the word PONG, then a python code block that prints \"<hi>\". Use no tools.")
+	f.wait(t, &i, 15*time.Second, "live", has("sendMessage", "⏳"))
+	f.wait(t, &i, 60*time.Second, "done", has("editMessageText", "Done"))
+	f.wait(t, &i, 15*time.Second, "answer", func(r rec) bool {
+		return r.method == "sendMessage" && strings.Contains(r.text, "PONG") && strings.Contains(r.text, "<pre>")
+	})
+
+	step("long answer is split")
+	f.say(me, "Write the integers from 1 to 1300, each on its own line, nothing else. Use no tools.")
+	f.wait(t, &i, 120*time.Second, "done", has("editMessageText", "Done"))
+	f.wait(t, &i, 15*time.Second, "part 1", has("sendMessage", "1\n2\n3\n"))
+	f.wait(t, &i, 15*time.Second, "part 2", has("sendMessage", "1300"))
+
+	step("esc stops the live message")
+	f.say(me, "Use the Bash tool to run: sleep 40 ; then reply OK.")
+	f.wait(t, &i, 15*time.Second, "live", has("sendMessage", "⏳"))
+	time.Sleep(6 * time.Second)
+	f.say(me, "/keys")
+	r = f.wait(t, &i, 10*time.Second, "keys", has("sendMessage", "Keys"))
+	f.tap(r, "Esc", t)
+	f.wait(t, &i, 30*time.Second, "stopped", func(r rec) bool {
+		return r.method == "editMessageText" && (strings.Contains(r.text, "Stopped") || strings.Contains(r.text, "Done"))
+	})
+
+	step("manual mode → permission prompt → needs me → 1")
+	f.tap(r, "Shift+Tab", t)
+	time.Sleep(2 * time.Second)
+	f.say(me, "/screen")
+	f.wait(t, &i, 10*time.Second, "screen", has("sendMessage", "manual mode"))
+	f.say(me, "Use the Bash tool to run exactly: touch e2e_test.txt — then reply DONE.")
+	r = f.wait(t, &i, 60*time.Second, "needs me", has("sendMessage", "❓"))
+	f.tap(r, "1", t)
+	f.wait(t, &i, 60*time.Second, "done", has("editMessageText", "Done"))
+	f.wait(t, &i, 15*time.Second, "answer", has("sendMessage", "DONE"))
+
+	step("stranger is ignored")
+	n := len(f.recs)
+	f.say(222, "/projects")
+	time.Sleep(3 * time.Second)
+	f.mu.Lock()
+	if len(f.recs) != n {
+		t.Errorf("stranger got a reply")
+	}
+	f.mu.Unlock()
+
+	step("/stop")
+	f.say(me, "/stop")
+	f.wait(t, &i, 30*time.Second, "closed", has("sendMessage", "claude --continue"))
+
+	step("already open on the PC")
+	fake := filepath.Join(tmp, "claude")
+	cp, _ := exec.LookPath("bash")
+	data, _ := os.ReadFile(cp)
+	os.WriteFile(fake, data, 0o755)
+	// setsid -f: the fake desk claude must not be a child of this process (the app skips its own).
+	desk := exec.Command("setsid", "-f", fake, "-c", "sleep 47.123; true")
+	desk.Dir = filepath.Join(projects, "spikeproj")
+	if err := desk.Run(); err != nil {
+		t.Fatal(err)
+	}
+	defer exec.Command("pkill", "-f", "sleep 47.123; true").Run()
+	f.say(me, "/projects")
+	r = f.wait(t, &i, 10*time.Second, "projects", has("sendMessage", "Projects"))
+	f.tap(r, "spikeproj", t)
+	r = f.wait(t, &i, 10*time.Second, "choice", has("sendMessage", "spikeproj"))
+	f.tap(r, "Continue", t)
+	r = f.wait(t, &i, 10*time.Second, "already open", has("sendMessage", "already open"))
+	exec.Command("pkill", "-f", "sleep 47.123; true").Run()
+	f.tap(r, "Yes", t)
+	f.wait(t, &i, 30*time.Second, "ready", has("sendMessage", "ready"))
+
+	step("continue keeps the conversation")
+	f.say(me, "What file did you create with touch earlier in this conversation? Reply with the filename only.")
+	f.wait(t, &i, 60*time.Second, "done", has("editMessageText", "Done"))
+	f.wait(t, &i, 15*time.Second, "answer", has("sendMessage", "e2e_test.txt"))
+
+	step("app stop")
+	cancel()
+	<-done
+	f.wait(t, &i, 1*time.Second, "offline", has("sendMessage", "Offline"))
+	if len(app.sessions) != 0 {
+		t.Errorf("sessions left: %d", len(app.sessions))
+	}
+}
