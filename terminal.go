@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -179,4 +180,25 @@ func (t *Terminal) Busy() bool {
 		}
 	}
 	return false
+}
+
+var optionLine = regexp.MustCompile(`^\s*(❯\s*)?\d+\.\s+\S`)
+
+// screenOptions returns the numbered choices of the dialog at the bottom of
+// the screen (below the last ──── line), e.g. "❯ 1. Yes", "2. No".
+func screenOptions(lines []string) []string {
+	from := 0
+	for i := len(lines) - 1; i >= 0; i-- {
+		if t := strings.TrimSpace(lines[i]); t != "" && strings.Trim(t, "─") == "" {
+			from = i + 1
+			break
+		}
+	}
+	var opts []string
+	for _, l := range lines[from:] {
+		if optionLine.MatchString(l) {
+			opts = append(opts, strings.TrimSpace(strings.ReplaceAll(l, "\u00a0", " ")))
+		}
+	}
+	return opts
 }

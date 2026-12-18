@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -29,15 +30,24 @@ type Session struct {
 	mu        sync.Mutex
 	readyOnce sync.Once
 	live      *liveMsg
+	lastStep  step // the last command / edit Claude started (for permission questions)
 	needsID   int  // message with the current "needs me" buttons
 	waiting   bool // a "needs me" is open and no key was pressed since
 	seq       int  // bumped on every event; old buttons stop working
 }
 
+// liveMsg is one piece of work: "typing…" in the chat, plus an activity log
+// message (created on the first command or edit) that grows step by step.
 type liveMsg struct {
 	start time.Time
-	stop  chan string // final text for the live message
-	idle  int         // checks in a row that were not busy
+	steps chan step
+	stop  chan liveEnd
+	idle  int // checks in a row that were not busy
+}
+
+type liveEnd struct {
+	how    string // "Done", "Stopped", "closed"
+	notify bool   // post a line even if there was no activity log
 }
 
 func (s *Session) working() bool {
@@ -209,7 +219,7 @@ func (a *App) watchStartup(s *Session) {
 	case <-s.ready:
 	case <-s.exited:
 	case <-time.After(10 * time.Second):
-		a.needsMe(s, "Claude has not started yet. It may be asking something:")
+		a.needsMe(s, "Claude has not started yet. It may be asking something:", false)
 	}
 }
 
@@ -227,7 +237,7 @@ func (a *App) watchExit(s *Session) {
 	a.mu.Unlock()
 	close(s.exited)
 	s.term.Close()
-	a.endLive(s, "⏹ <b>"+esc(s.name)+"</b> closed")
+	a.endLive(s, liveEnd{how: "closed"})
 	a.expireNeeds(s)
 	if !stopping {
 		a.post("<b>"+esc(s.name)+"</b> closed. Continue at the PC:\n<code>"+
@@ -316,7 +326,7 @@ func (a *App) onHook(ev hookEvent) {
 	if s == nil {
 		return
 	}
-	log.Printf("hook %s %s %s", ev.Event, ev.Session, ev.NotificationType)
+	log.Printf("hook %s %s %s%s", ev.Event, ev.Session, ev.NotificationType, ev.ToolName)
 	switch ev.Event {
 	case "SessionStart":
 		a.expireNeeds(s)
@@ -330,15 +340,23 @@ func (a *App) onHook(ev hookEvent) {
 			return
 		}
 		a.expireNeeds(s)
-		a.needsMe(s, ev.Message)
+		a.needsMe(s, ev.Message, ev.NotificationType == "permission_prompt")
+	case "PreToolUse":
+		st, ok := formatStep(s.dir, ev.ToolName, ev.ToolInput)
+		if !ok {
+			return
+		}
+		s.mu.Lock()
+		s.lastStep = st
+		s.mu.Unlock()
+		l := a.ensureLive(s)
+		select {
+		case l.steps <- st:
+		default: // far behind: skip this step
+		}
 	case "Stop":
 		a.expireNeeds(s)
-		s.mu.Lock()
-		l := s.live
-		s.mu.Unlock()
-		if l != nil {
-			a.endLive(s, "✅ <b>"+esc(s.name)+"</b> · Done · "+elapsed(l.start))
-		}
+		a.endLive(s, liveEnd{how: "Done"})
 		go a.sendAnswer(s, ev)
 	}
 }
@@ -371,19 +389,30 @@ func (a *App) sendAnswer(s *Session, ev hookEvent) {
 	}
 }
 
-// needsMe sends a screen snapshot with key buttons that work until the next event.
-func (a *App) needsMe(s *Session, why string) {
+// needsMe asks for a key: what Claude wants to do and the choices on its
+// screen (the whole screen only if no numbered choices are found), with key
+// buttons that work until the next event.
+func (a *App) needsMe(s *Session, why string, permission bool) {
 	time.Sleep(300 * time.Millisecond) // let the screen finish drawing
 	s.mu.Lock()
 	s.seq++
 	seq := s.seq
 	s.waiting = true
+	last := s.lastStep
 	s.mu.Unlock()
-	head := "❓ <b>" + esc(s.name) + "</b>"
+	text := "❓ <b>" + esc(s.name) + "</b>"
 	if why != "" {
-		head += ": " + esc(why)
+		text += ": " + esc(why)
 	}
-	id, err := a.send(head+"\n<pre>"+esc(s.term.Snapshot(a.cfg.Rows))+"</pre>", keysKB(needsLayout, s.id, seq))
+	if permission && last.html != "" {
+		text += "\n\n" + last.html
+	}
+	if opts := screenOptions(s.term.Lines()); len(opts) > 0 {
+		text += "\n\n" + esc(strings.Join(opts, "\n"))
+	} else {
+		text += "\n<pre>" + esc(s.term.Snapshot(a.cfg.Rows)) + "</pre>"
+	}
+	id, err := a.send(text, keysKB(needsLayout, s.id, seq))
 	if err != nil {
 		return
 	}
@@ -410,51 +439,72 @@ func (a *App) expireNeeds(s *Session) {
 	}
 }
 
-// --- live message: the last screen lines while Claude works
+// --- live work: "typing…" while Claude works, and an activity log of
+// the commands it runs and the code it writes (never the terminal itself)
 
-func (a *App) ensureLive(s *Session) {
+// ensureLive returns the current piece of work, starting one if needed.
+func (a *App) ensureLive(s *Session) *liveMsg {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.live != nil {
 		s.live.idle = 0
-		s.mu.Unlock()
-		return
+		return s.live
 	}
-	l := &liveMsg{start: time.Now(), stop: make(chan string, 1)}
+	l := &liveMsg{start: time.Now(), steps: make(chan step, 256), stop: make(chan liveEnd, 1)}
 	s.live = l
-	s.mu.Unlock()
 	go a.runLive(s, l)
+	return l
 }
 
-func (a *App) endLive(s *Session, final string) {
+func (a *App) endLive(s *Session, end liveEnd) {
 	s.mu.Lock()
 	l := s.live
 	s.live = nil
 	s.mu.Unlock()
 	if l != nil {
 		select {
-		case l.stop <- final:
+		case l.stop <- end:
 		default:
 		}
 	}
 }
 
+const logLimit = 3500 // start a new activity message beyond this many characters
+
 func (a *App) runLive(s *Session, l *liveMsg) {
-	text := func(snap string) string {
-		return "⏳ <b>" + esc(s.name) + "</b> · " + elapsed(l.start) + "\n<pre>" + esc(snap) + "</pre>"
+	var (
+		msgID int
+		parts []string
+		used  int
+	)
+	render := func(head string) string {
+		return head + "\n\n" + strings.Join(parts, "\n\n")
 	}
-	last := s.term.Snapshot(25)
-	id, err := a.send(text(last), nil)
-	if err != nil {
-		a.endLive(s, "")
-		return
-	}
+	working := func() string { return "⏳ <b>" + esc(s.name) + "</b> · " + elapsed(l.start) }
+	a.typing()
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	for {
 		select {
-		case final := <-l.stop:
-			if final != "" {
-				a.edit(id, final, nil)
+		case st := <-l.steps:
+			if msgID != 0 && used+st.units > logLimit {
+				a.edit(msgID, render("⏳ <b>"+esc(s.name)+"</b> · continued below"), nil)
+				msgID, parts, used = 0, nil, 0
+			}
+			parts = append(parts, st.html)
+			used += st.units
+			if msgID == 0 {
+				msgID, _ = a.send(render(working()), nil)
+			} else {
+				a.edit(msgID, render(working()), nil)
+			}
+		case end := <-l.stop:
+			icon := map[string]string{"Done": "✅", "Stopped": "⏹", "closed": "⏹"}[end.how]
+			head := icon + " <b>" + esc(s.name) + "</b> · " + end.how + " · " + elapsed(l.start)
+			if msgID != 0 {
+				a.edit(msgID, render(head), nil)
+			} else if end.notify {
+				a.post(head, nil)
 			}
 			return
 		case <-t.C:
@@ -465,18 +515,105 @@ func (a *App) runLive(s *Session, l *liveMsg) {
 			} else {
 				l.idle++
 			}
-			idle := l.idle
+			idle, waiting := l.idle, s.waiting
 			s.mu.Unlock()
 			if idle >= 3 {
-				a.endLive(s, "⏹ <b>"+esc(s.name)+"</b> · Stopped · "+elapsed(l.start))
-				continue // the final text arrives on l.stop
+				a.endLive(s, liveEnd{how: "Stopped", notify: true})
+				continue // arrives on l.stop
 			}
-			if snap := s.term.Snapshot(25); snap != last {
-				last = snap
-				a.edit(id, text(snap), nil)
+			if !waiting {
+				a.typing()
 			}
 		}
 	}
+}
+
+// step is one line of the activity log.
+type step struct {
+	html  string
+	units int // visible characters
+}
+
+// formatStep describes a command, file edit or background agent. Other tools
+// (reading, searching) are not shown.
+func formatStep(dir, tool string, raw json.RawMessage) (step, bool) {
+	var in struct {
+		Command      string `json:"command"`
+		Description  string `json:"description"`
+		Background   bool   `json:"run_in_background"`
+		FilePath     string `json:"file_path"`
+		NotebookPath string `json:"notebook_path"`
+		Content      string `json:"content"`
+		NewString    string `json:"new_string"`
+		NewSource    string `json:"new_source"`
+		Edits        []struct {
+			NewString string `json:"new_string"`
+		} `json:"edits"`
+	}
+	if json.Unmarshal(raw, &in) != nil {
+		return step{}, false
+	}
+	rel := func(p string) string {
+		if r, ok := strings.CutPrefix(p, dir+"/"); ok {
+			return r
+		}
+		return p
+	}
+	bg := ""
+	if in.Background {
+		bg = " · in background"
+	}
+	var title, code string
+	switch tool {
+	case "Bash":
+		title, code = "💻 "+firstNonEmpty(in.Description, "Command")+bg, in.Command
+	case "Write":
+		title, code = "📝 Write "+rel(in.FilePath), in.Content
+	case "Edit":
+		title, code = "✏️ Edit "+rel(in.FilePath), in.NewString
+	case "MultiEdit":
+		var news []string
+		for _, e := range in.Edits {
+			news = append(news, e.NewString)
+		}
+		title, code = "✏️ Edit "+rel(in.FilePath), strings.Join(news, "\n···\n")
+	case "NotebookEdit":
+		title, code = "✏️ Edit "+rel(in.NotebookPath), in.NewSource
+	case "Agent", "Task":
+		title = "🤖 Agent: " + firstNonEmpty(in.Description, "subtask") + bg
+	default:
+		return step{}, false
+	}
+	html := "<b>" + esc(title) + "</b>"
+	n := units(title)
+	if code = preview(code); code != "" {
+		html += "\n<pre>" + esc(code) + "</pre>"
+		n += 1 + units(code)
+	}
+	return step{html, n}, true
+}
+
+// preview: at most 15 lines and about 700 characters.
+func preview(code string) string {
+	code = strings.Trim(code, "\n")
+	cut := false
+	if lines := strings.Split(code, "\n"); len(lines) > 15 {
+		code, cut = strings.Join(lines[:15], "\n"), true
+	}
+	if units(code) > 700 {
+		code, cut = code[:prefixUnits(code, 700)], true
+	}
+	if cut {
+		code += "\n…"
+	}
+	return code
+}
+
+func firstNonEmpty(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
 }
 
 func elapsed(t time.Time) string {

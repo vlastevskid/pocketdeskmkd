@@ -213,21 +213,20 @@ func TestE2E(t *testing.T) {
 
 	step("prompt → live → done → answer")
 	f.say(me, "Reply with the word PONG, then a python code block that prints \"<hi>\". Use no tools.")
-	f.wait(t, &i, 15*time.Second, "live", has("sendMessage", "⏳"))
-	f.wait(t, &i, 60*time.Second, "done", has("editMessageText", "Done"))
-	f.wait(t, &i, 15*time.Second, "answer", func(r rec) bool {
+	f.wait(t, &i, 60*time.Second, "answer", func(r rec) bool {
 		return r.method == "sendMessage" && strings.Contains(r.text, "PONG") && strings.Contains(r.text, "<pre>")
 	})
 
 	step("long answer is split")
 	f.say(me, "Write the integers from 1 to 1300, each on its own line, nothing else. Use no tools.")
-	f.wait(t, &i, 120*time.Second, "done", has("editMessageText", "Done"))
-	f.wait(t, &i, 15*time.Second, "part 1", has("sendMessage", "1\n2\n3\n"))
+	f.wait(t, &i, 120*time.Second, "part 1", has("sendMessage", "1\n2\n3\n"))
 	f.wait(t, &i, 15*time.Second, "part 2", has("sendMessage", "1300"))
 
 	step("esc stops the live message")
 	f.say(me, "Use the Bash tool to run: sleep 40 ; then reply OK.")
-	f.wait(t, &i, 15*time.Second, "live", has("sendMessage", "⏳"))
+	f.wait(t, &i, 30*time.Second, "activity log", func(r rec) bool {
+		return r.method == "sendMessage" && strings.Contains(r.text, "⏳") && strings.Contains(r.text, "<pre>sleep 40")
+	})
 	time.Sleep(6 * time.Second)
 	f.say(me, "/keys")
 	r = f.wait(t, &i, 10*time.Second, "keys", has("sendMessage", "Keys"))
@@ -242,7 +241,10 @@ func TestE2E(t *testing.T) {
 	f.say(me, "/screen")
 	f.wait(t, &i, 10*time.Second, "screen", has("sendMessage", "manual mode"))
 	f.say(me, "Use the Bash tool to run exactly: touch e2e_test.txt — then reply DONE.")
-	r = f.wait(t, &i, 60*time.Second, "needs me", has("sendMessage", "❓"))
+	r = f.wait(t, &i, 60*time.Second, "needs me", func(r rec) bool {
+		return r.method == "sendMessage" && strings.Contains(r.text, "❓") &&
+			strings.Contains(r.text, "touch e2e_test.txt") && strings.Contains(r.text, "1. Yes") && !strings.Contains(r.text, "────")
+	})
 	f.tap(r, "1", t)
 	f.wait(t, &i, 60*time.Second, "done", has("editMessageText", "Done"))
 	f.wait(t, &i, 15*time.Second, "answer", has("sendMessage", "DONE"))
@@ -285,8 +287,9 @@ func TestE2E(t *testing.T) {
 
 	step("continue keeps the conversation")
 	f.say(me, "What file did you create with touch earlier in this conversation? Reply with the filename only.")
-	f.wait(t, &i, 60*time.Second, "done", has("editMessageText", "Done"))
-	f.wait(t, &i, 15*time.Second, "answer", has("sendMessage", "e2e_test.txt"))
+	f.wait(t, &i, 60*time.Second, "answer", func(r rec) bool {
+		return r.method == "sendMessage" && r.text == "e2e_test.txt"
+	})
 
 	step("app stop")
 	cancel()

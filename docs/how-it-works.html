@@ -264,7 +264,7 @@ Terminal=false</code></pre></div>
 <li>Claude is started <b>once</b> per session in a PTY and stays running. <code>--continue</code> is only used here.</li>
 <li><b>Typing</b> = writing bytes to the PTY: prompts as bracketed paste (paste markers removed from the text), buttons as fixed key bytes.</li>
 <li><b>Reading</b> = one goroutine blocked on <code>ptmx.Read</code>; it wakes the moment Claude prints. Every byte goes into a terminal emulator that keeps the 80×40 screen.</li>
-<li>While Claude works, every 3 s, if the screen changed, one Telegram message is edited with the last ~25 lines and the elapsed time.</li>
+<li>The screen is never sent on its own (only <code>/screen</code> on request). While Claude works: "typing…" plus an activity log message that grows with each command it runs and each file it writes or edits (from the <code>PreToolUse</code> hook).</li>
 <li>Read error = session ended → "boothpost closed. Continue at the PC: <code>claude --continue</code>".</li>
 </ul>
 </div>
@@ -306,7 +306,7 @@ func (s *Session) Key(id string) {
 		}
 		s.mu.Lock()
 		s.screen.Write(buf[:n]) // terminal emulator keeps the 80×40 grid
-		s.changed = true        // the live message is edited at most every 3 s
+		s.changed = true        // read for busy, choices and /screen
 		s.mu.Unlock()
 	}
 }()</code></pre></div>
@@ -324,8 +324,8 @@ func (s *Session) Key(id string) {
 </ul>
 <table><thead><tr><th>Event</th><th>Then</th></tr></thead><tbody>
 <tr><td><code>SessionStart</code></td><td>session ready for the first prompt</td></tr>
-<tr><td><code>Notification</code></td><td>screen snapshot + [1] [2] [3] [Esc] [Enter]; buttons expire with the next event</td></tr>
-<tr><td><code>Stop</code></td><td>read the answer, send it, live message → "✅ Done · 3m 10s"</td></tr>
+<tr><td><code>Notification</code></td><td>what Claude wants to run + its numbered choices + [1] [2] [3] [↑] [↓] [Esc] [Enter]; buttons expire with the next event</td></tr>
+<tr><td><code>Stop</code></td><td>read the answer, send it, activity log → "✅ Done · 3m 10s"</td></tr>
 </tbody></table>
 </div>
 <div>
@@ -515,7 +515,7 @@ const N = [
   ['tg',625,200,135,110,'Telegram','','p-bot'],
   ['tgapp',800,90,170,44,'Telegram app','nothing else to install','p-bot'],
   ['chat',800,150,170,44,'Bot chat','prompts · answers','p-bot'],
-  ['live',800,210,170,44,'Live screen','edited every 3 s','p-term'],
+  ['live',800,210,170,44,'Activity log','commands · code','p-term'],
   ['keys',800,270,170,44,'Key buttons','1 2 3 Esc Enter','p-term'],
   ['cmds',800,330,170,44,'Commands','4 bot commands','p-sess']
 ];
@@ -561,13 +561,13 @@ const FL = [
   ['I send "fix the login bug". The bot checks it\'s from me and finds the active project.',['chat','tg','bot'],['e-tg-phone','e-bot-tg']],
   ['The text is written into the PTY as one bracketed paste, then Enter: Claude sees me typing.',['term','claude'],['e-term-claude']],
   ['A goroutine blocked on <code>ptmx.Read</code> wakes on every bit of output and feeds the virtual screen.',['term','claude'],['e-term-claude']],
-  ['Every 3 s, if the screen changed, one Telegram message is edited with the last lines and the elapsed time.',['term','queue','bot','live'],['e-bot-tg','e-tg-phone']],
+  ['Each command Claude runs and each file it edits is added to one activity log message (PreToolUse hook); the chat shows typing….',['term','queue','bot','live'],['e-bot-tg','e-tg-phone']],
   ['Claude finishes: its <code>Stop</code> hook reaches <code>hook.sock</code> with <code>transcript_path</code>.',['claude','hookcmd','hookr'],['e-claude-hookcmd','e-hookcmd-hookr']],
-  ['The answer reader takes Claude\'s text since my prompt from the saved conversation and sends it; the live message becomes "✅ Done".',['answer','convo','queue','bot','chat'],['e-answer-convo','e-bot-tg','e-tg-phone']]
+  ['The answer reader takes Claude\'s text since my prompt from the saved conversation and sends it; the activity log becomes "✅ Done".',['answer','convo','queue','bot','chat'],['e-answer-convo','e-bot-tg','e-tg-phone']]
  ]},
  {n:'Claude needs me', s:[
   ['Claude asks for permission. Its <code>Notification</code> hook reaches <code>hook.sock</code>.',['claude','hookcmd','hookr'],['e-claude-hookcmd','e-hookcmd-hookr']],
-  ['The bot sends a snapshot of the virtual screen with buttons <b>[1] [2] [3] [↑] [↓] [Esc] [Enter]</b>.',['term','queue','bot','keys'],['e-bot-tg','e-tg-phone']],
+  ['The bot sends what Claude wants to run and the numbered choices from its screen, with buttons <b>[1] [2] [3] [↑] [↓] [Esc] [Enter]</b>.',['term','queue','bot','keys'],['e-bot-tg','e-tg-phone']],
   ['I tap <b>1</b>. The tap is checked like a message, and the byte <code>1</code> is written to the PTY.',['keys','bot','term','claude'],['e-tg-phone','e-bot-tg','e-term-claude']],
   ['When the next hook arrives, the old buttons answer "expired".',['hookr','keys'],[]]
  ]},

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,7 +87,7 @@ func TestExtractAnswer(t *testing.T) {
 	}
 }
 
-var tags = regexp.MustCompile(`</?pre>`)
+var tags = regexp.MustCompile(`</?(pre|b)>`)
 
 // visible is what Telegram shows for our HTML.
 func visible(html string) string {
@@ -136,5 +137,54 @@ func TestSplitMessage(t *testing.T) {
 		if strip(all.String()) != strip(md) {
 			t.Errorf("limit %d: text changed by splitting", limit)
 		}
+	}
+}
+
+func TestFormatStep(t *testing.T) {
+	dir := "/home/me/proj"
+	st, ok := formatStep(dir, "Bash", []byte(`{"command":"npm test > out.txt","description":"Run tests","run_in_background":true}`))
+	if !ok || st.html != "<b>💻 Run tests · in background</b>\n<pre>npm test &gt; out.txt</pre>" {
+		t.Errorf("bash: %v %q", ok, st.html)
+	}
+	st, ok = formatStep(dir, "Edit", []byte(`{"file_path":"/home/me/proj/src/a.go","old_string":"x","new_string":"if a < b {}"}`))
+	if !ok || st.html != "<b>✏️ Edit src/a.go</b>\n<pre>if a &lt; b {}</pre>" {
+		t.Errorf("edit: %v %q", ok, st.html)
+	}
+	long := strings.Repeat("line\n", 40)
+	st, _ = formatStep(dir, "Write", []byte(`{"file_path":"/elsewhere/b.txt","content":`+strconv.Quote(long)+`}`))
+	if !strings.HasPrefix(st.html, "<b>📝 Write /elsewhere/b.txt</b>") || strings.Count(st.html, "line") != 15 || !strings.Contains(st.html, "…") {
+		t.Errorf("write preview: %q", st.html)
+	}
+	if st.units != units(visible(st.html)) {
+		t.Errorf("units %d, visible %d", st.units, units(visible(st.html)))
+	}
+	if _, ok := formatStep(dir, "Read", []byte(`{"file_path":"/x"}`)); ok {
+		t.Errorf("Read should not be shown")
+	}
+}
+
+func TestScreenOptions(t *testing.T) {
+	screen := []string{
+		"❯ Make a plan:",
+		"  1. Install Go",
+		"  2. Write code",
+		"────────────────────────────────────────",
+		" Bash command",
+		" touch spike_test.txt",
+		"╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+		" Do you want to proceed?",
+		" ❯ 1. Yes",
+		"   2. Yes, and always allow access to",
+		"      /tmp/proj from this project",
+		"   3. No",
+		" tab to amend · esc to cancel",
+		"",
+	}
+	got := strings.Join(screenOptions(screen), "|")
+	if got != "❯ 1. Yes|2. Yes, and always allow access to|3. No" {
+		t.Errorf("got %q", got)
+	}
+	if opts := screenOptions([]string{" ❯ No, exit", "   Yes, I trust this folder"}); len(opts) != 0 {
+		t.Errorf("no numbers: got %q", opts)
 	}
 }

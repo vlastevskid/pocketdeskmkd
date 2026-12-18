@@ -61,7 +61,7 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 
 ```
 Telegram message ─► ptmx.Write ─► PTY ─► claude's keyboard
-live message     ◄─ virtual screen ◄─ ptmx.Read ◄─ PTY ◄─ claude's screen
+/screen, choices ◄─ virtual screen ◄─ ptmx.Read ◄─ PTY ◄─ claude's screen
 ```
 Writing to the PTY = typing. Reading = what Claude prints; the read blocks until output appears (no polling). Claude is started once per session and stays running.
 
@@ -86,15 +86,17 @@ ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 40})
 | ↑ / ↓ | `\x1b[A` / `\x1b[B` |
 | 1 / 2 / 3 | `1` / `2` / `3` |
 
-**Virtual screen:** every byte read goes into the terminal emulator (`vt10x`, 80×40 grid; a UTF-8 character split between two reads is kept for the next read). Its replies to terminal queries go back into the PTY. While Claude works, every 3 s, if the grid changed, one Telegram message is edited with its last ~25 lines + elapsed time. `/screen` and "needs me" use the same grid.
+**Virtual screen:** every byte read goes into the terminal emulator (`vt10x`, 80×40 grid; a UTF-8 character split between two reads is kept for the next read). Its replies to terminal queries go back into the PTY. The screen is never sent on its own: `/screen` shows it on request, "needs me" reads the numbered choices from it, and "busy" is read from it.
 
-**Busy:** Esc does not fire a hook, so "working" is read from the screen: the bottom lines show `esc to interrupt`. The live message ends with `Stop`, or when the screen has not been busy for 3 checks in a row (9 s) and no "needs me" is open ("⏹ Stopped"). Also used for `/projects` status and for `Esc` on stop.
+**While Claude works:** "typing…" (chat action, every 3 s) and an **activity log**: one message, created on the first step, edited as each step arrives (`PreToolUse` hook): `Bash` (its description + command, "in background" if so), `Write` / `Edit` / `MultiEdit` / `NotebookEdit` (path relative to the project + the new code, at most 15 lines / ~700 characters), `Agent` (description). Reading and searching are not shown. Over ~3500 characters → a new message. A plain text answer has no log.
+
+**Busy:** Esc does not fire a hook, so "working" is read from the screen: the bottom lines show `esc to interrupt`. The work ends with `Stop` (log → "✅ Done · 3m 10s"), or when the screen has not been busy for 3 checks in a row (9 s) and no "needs me" is open ("⏹ Stopped"). Also used for `/projects` status and for `Esc` on stop.
 
 **Session ends** (`/exit`, crash) → read error → process reaped → "boothpost closed. Continue at the PC: `claude --continue`".
 
 ## 5. Hooks and answers
 
-`hooks.json` runs the app's own binary (absolute path, quoted; PATH may not have `~/.local/bin`) for three events:
+`hooks.json` runs the app's own binary (absolute path, quoted; PATH may not have `~/.local/bin`) for four events (`PreToolUse` only for `Bash|Write|Edit|MultiEdit|NotebookEdit|Agent|Task`):
 ```json
 { "type": "command", "command": "'/home/webook/.local/bin/pocketdeskmkd' hook", "timeout": 5 }
 ```
@@ -103,8 +105,9 @@ ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 40})
 | Event | Then |
 |---|---|
 | `SessionStart` | session ready |
-| `Notification` | screen snapshot + [1] [2] [3] [↑] [↓] [Esc] [Enter] (buttons expire with the next event). `notification_type: idle_prompt` (sent 60 s after every answer) is ignored. |
-| `Stop` | read the answer, send it, live message → "✅ Done · 3m 10s" |
+| `PreToolUse` | a step in the activity log |
+| `Notification` | "❓ Claude needs your permission" + the step it wants to run + the numbered choices on its screen (whole screen if none) + [1] [2] [3] [↑] [↓] [Esc] [Enter] (buttons expire with the next event). `notification_type: idle_prompt` (sent 60 s after every answer) is ignored. |
+| `Stop` | read the answer, send it, activity log → "✅ Done · 3m 10s" |
 
 **Answer:** from `transcript_path` (JSONL), walk back to the last user prompt (a `user` entry with text, not a tool result), collect the assistant's text. If that is empty, use the hook's `last_assistant_message`. Sent as plain text, fenced code blocks in `<pre>`, everything else HTML-escaped.
 

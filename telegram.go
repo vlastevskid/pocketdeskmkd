@@ -496,6 +496,15 @@ func (a *App) edit(id int, html string, markup models.ReplyMarkup) {
 	}})
 }
 
+// typing shows "typing…" in the chat for about 5 seconds.
+func (a *App) typing() {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		a.bot.SendChatAction(ctx, &bot.SendChatActionParams{ChatID: a.chat(), Action: models.ChatActionTyping})
+	}()
+}
+
 func (a *App) dropButtons(id int) {
 	a.q.push(&job{fn: func(ctx context.Context, b *bot.Bot) error {
 		_, err := b.EditMessageReplyMarkup(ctx, &bot.EditMessageReplyMarkupParams{

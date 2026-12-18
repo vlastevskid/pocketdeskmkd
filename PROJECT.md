@@ -15,7 +15,7 @@
 - The laptop stays at home, on. I go out and chat with the bot on mobile data.
 - Nothing to install on the phone: Telegram is the interface.
 - Works behind my provider's CGNAT: the laptop only connects **out** to Telegram.
-- The program runs Claude in its own terminal (PTY), types my messages into it, and watches its screen live.
+- The program runs Claude in its own terminal (PTY), types my messages into it, and tells me what it runs and writes.
 - Start on the phone, continue at the desk with `claude --continue`, and back.
 
 ---
@@ -43,7 +43,7 @@
 │                                              │            │  Telegram app    │
 │  pocketdeskmkd (runs as me, kept awake)      │            │   my bot chat    │
 │   ├─ Telegram bot (long polling) ────────────┼── HTTPS ─► │   prompts        │
-│   │                              out only    │  Telegram  │   live screen    │
+│   │                              out only    │  Telegram  │   activity log   │
 │   ├─ PTY per project ⇄ claude (live)         │            │   answers        │
 │   └─ hook.sock ◄── Claude hooks              │            │   key buttons    │
 │                                              │            └──────────────────┘
@@ -78,15 +78,15 @@
 1. `/projects` → project buttons with status (● working · ○ waiting · – closed).
 2. Tap a project → **[Continue last conversation] [New conversation]**.
 3. Send a message → typed into Claude as one prompt. While Claude works, it queues it (like typing at the desk).
-4. While Claude works: one message updating itself with the last lines of the screen + elapsed time.
+4. While Claude works: "typing…" in the chat, and an activity log: one message that grows with each command Claude runs (also in background) and each file it writes or edits, with a short code preview. The terminal itself is not sent.
 5. Done: the answer as message(s); very long ones as a `.md` file.
-6. Claude needs me: screen snapshot + buttons **[1] [2] [3] [↑] [↓] [Esc] [Enter]**.
+6. Claude needs me: what it wants to do + the numbered choices from its screen (the whole screen only if there are none) + buttons **[1] [2] [3] [↑] [↓] [Esc] [Enter]**.
 7. Other text starting with `/` (`/compact`, `/clear`, `/model`…) goes straight to Claude.
 
 | Bot command | Does |
 |---|---|
 | `/projects` | projects + status; pick one |
-| `/screen` | snapshot of the active session |
+| `/screen` | snapshot of the active session (only when I ask) |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
 | `/stop` | close Claude in the active project + the command to continue at the desk |
 
@@ -153,4 +153,5 @@ Three Go libraries, three tools Ubuntu already has.
 | 2026-12-18 | **One Go binary, Claude in its own PTY** (no Docker, no tmux) | Simplest; Claude runs as me with all my tools. |
 | 2026-12-18 | Stopping ends sessions; handover via `claude --continue` | Simplest; Claude saves conversations. |
 | 2026-12-18 | **Only for me:** no installer, releases, tray, web page, database, QR linking | Config file + `make install`; click to start/stop; first `/start` + Allow links my account. |
+| 2026-12-18 | No live terminal in the chat: answers + activity log (commands, code) from the `PreToolUse` hook | Less noise on the phone; I see what Claude does, not its screen. |
 | 2026-12-18 | Spike fixes: vt10x; ignore `idle_prompt`; busy = footer shows `esc to interrupt`; snapshot if no `SessionStart` after 10 s; ↑ ↓ keys; absolute hook path | Found in the spike (see docs/ARCHITECTURE.md §7). |

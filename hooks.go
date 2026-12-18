@@ -13,20 +13,26 @@ import (
 
 // hookEvent is the part of Claude's hook JSON the app uses.
 type hookEvent struct {
-	Event                string `json:"hook_event_name"`
-	Session              string `json:"pd_session"`
-	TranscriptPath       string `json:"transcript_path"`
-	NotificationType     string `json:"notification_type"`
-	Message              string `json:"message"`
-	LastAssistantMessage string `json:"last_assistant_message"`
+	Event                string          `json:"hook_event_name"`
+	Session              string          `json:"pd_session"`
+	TranscriptPath       string          `json:"transcript_path"`
+	NotificationType     string          `json:"notification_type"`
+	Message              string          `json:"message"`
+	LastAssistantMessage string          `json:"last_assistant_message"`
+	ToolName             string          `json:"tool_name"`
+	ToolInput            json.RawMessage `json:"tool_input"`
 }
+
+// shownTools are the tools whose start is shown in the chat (PreToolUse matcher).
+const shownTools = "Bash|Write|Edit|MultiEdit|NotebookEdit|Agent|Task"
 
 // writeHooks writes the settings file passed to claude with --settings.
 func writeHooks(path, self string) error {
 	h := map[string]any{"type": "command", "command": shellQuote(self) + " hook", "timeout": 5}
 	grp := []any{map[string]any{"hooks": []any{h}}}
+	tools := []any{map[string]any{"matcher": shownTools, "hooks": []any{h}}}
 	data, err := json.MarshalIndent(map[string]any{"hooks": map[string]any{
-		"SessionStart": grp, "Notification": grp, "Stop": grp,
+		"SessionStart": grp, "Notification": grp, "Stop": grp, "PreToolUse": tools,
 	}}, "", "  ")
 	if err != nil {
 		return err
