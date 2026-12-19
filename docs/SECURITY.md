@@ -22,7 +22,8 @@ My Telegram account can run Claude, and Claude can run commands, on my laptop. *
 Bot chats aren't end-to-end encrypted. Don't paste secrets; remember answers and screenshots may show code.
 
 ## What a message can make the app do
-- Start `claude` with fixed arguments (`--settings hooks.json`, optionally `--continue`) only in direct subfolders of `projects_dir` (symlinks resolved).
+- Start `claude` with fixed arguments (`--settings hooks.json`, optionally `--continue`) only in folders inside `projects_dir`: no hidden folders, no `..`, and the real path (symlinks resolved) must stay inside it.
+- List a folder's names (folders and files) inside `projects_dir`, and delete the bot chat's messages (`/clear`, folder taps).
 - Type text into Claude as bracketed paste (paste markers removed), or press one of a fixed set of keys.
 - Read the screen and Claude's answers.
 - Nothing else: never a command line, never `sh -c`.

@@ -51,7 +51,7 @@ That's all. The script:
 
 On the first start, windows ask you for:
 - **Your bot token.** No bot yet? In Telegram, open **@BotFather**, send `/newbot` and follow the steps; it replies with the token. Also send `/setjoingroups` there and choose **Disable**. The app checks the token with Telegram before saving it.
-- **Your projects folder.** Each subfolder of it shows up as a project in the bot.
+- **Your projects folder.** The bot lets you browse the folders inside it; any of them can be a project.
 
 Then, on your phone, send `/start` to your bot. A window on the PC asks **"Allow <name> (@username, id …)?"**. Click **Allow**. From then on the bot answers only you.
 
@@ -71,12 +71,16 @@ Run the same command again later to update. Settings are saved in `~/.config/poc
 
 | In Telegram | Does |
 |---|---|
-| `/projects` | list projects with status (● working · ○ waiting · – closed), then **Continue last conversation** or **New conversation** |
+| `/projects` | your project folders as buttons, with status (● working · ○ waiting · – closed) |
+| tap a folder | clears the chat, then shows what's in the folder, its subfolders as buttons (to go deeper), **⬆️ Up**, and **▶️ Continue last conversation** (only if there is one) / **✨ New conversation** |
 | any text | typed into Claude as one prompt (queued if Claude is busy) |
-| `/compact`, `/clear`, `/model`, … | any other `/` command goes straight to Claude |
+| `/clear` | clears the whole chat (Telegram only allows deleting messages under 48 hours old) |
+| `/compact`, `/model`, … | any other `/` command goes straight to Claude |
 | `/screen` | a text snapshot of Claude's screen |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
 | `/stop` | close Claude in the active project and get the command to continue at the desk |
+
+If Claude is already open in a folder you tap, your messages go to it, and the buttons are **✨ New conversation** (Claude's own `/clear`) and **⏹ Close Claude**.
 
 While Claude works, one message keeps growing with each command it runs and each file it writes, with a short code preview. When it finishes, you get the answer. Very long answers come as a `.md` file.
 
@@ -89,7 +93,7 @@ Your Telegram account can make Claude run commands on your laptop. **Treat it li
 
 - Only the linked Telegram user id is obeyed. Everyone else, groups and old messages are ignored.
 - Turn on Telegram **Two-Step Verification**.
-- The app runs as you, never as root, and opens no port. It can only start `claude` in subfolders of `projects_dir`, paste text and press a fixed set of keys. It never runs a shell command itself.
+- The app runs as you, never as root, and opens no port. It can only start `claude` in folders inside `projects_dir` (no hidden folders, nothing outside it, symlinks checked), paste text and press a fixed set of keys. It never runs a shell command itself.
 - Bot chats are **not end-to-end encrypted**. Telegram can read them, so don't paste secrets.
 
 Full rules: [docs/SECURITY.md](docs/SECURITY.md).
@@ -108,7 +112,8 @@ make install   # binary to ~/.local/bin, icon to the app menu and Desktop
 |---|---|
 | `main.go` | start, stop on second click, `hook` subcommand |
 | `telegram.go` | polling, owner check, commands, buttons, send queue |
-| `session.go` | projects, continue / new, already-open check, stop |
+| `folders.go` | `/projects`, folder browsing, `/clear` |
+| `session.go` | continue / new, already-open check, stop |
 | `terminal.go` | PTY + virtual screen, typing, keys, snapshots |
 | `hooks.go` | `hook.sock` receiver |
 | `answer.go` | reading answers from Claude's transcript |

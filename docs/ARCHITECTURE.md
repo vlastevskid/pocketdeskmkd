@@ -52,11 +52,13 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 
 | Command | Action |
 |---|---|
-| `/projects` | folders in `projects_dir` + status → buttons → **[Continue last] [New]** |
+| `/projects` | folders in `projects_dir` + status → buttons |
+| folder tap | `deleteMessages` (clear) → folder view: listing, subfolder buttons, Up, **[Continue last]** (if `~/.claude/projects/<dir>/*.jsonl` exists) **[New]**; open session → **[New]** = `/clear` typed, **[Close]** |
+| `/clear` | delete messages from the newest id seen down to the last clear (first time: 3000 back), 100 per `deleteMessages`; a failing batch (too old) → one by one, stop at the first that fails |
 | `/screen` | virtual screen as text in `<pre>` |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
 | `/stop` | type `/exit` → reply `cd <project> && claude --continue` |
-| anything else | typed into Claude (also `/compact`, `/clear`, …) |
+| anything else | typed into Claude (also `/compact`, `/model`, …) |
 
 ## 4. Terminal
 
@@ -75,7 +77,7 @@ cmd.Dir = projectDir
 cmd.Env = append(os.Environ(), "TERM=xterm-256color", "PD_SESSION="+name)
 ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 40})
 ```
-- Only direct subfolders of `projects_dir`.
+- Any folder inside `projects_dir`, named by its relative path (`shop/api`): no hidden parts, no `..`, real path (symlinks resolved) must be inside `projects_dir`.
 - Before starting: any of my `claude` processes (from `/proc`) whose working folder is this project and that isn't the app's own → "Claude is already open in boothpost on the PC. Continue anyway?"
 - First prompt waits for the `SessionStart` hook. No `SessionStart` after 10 s (e.g. Claude asks "Trust this folder?", which comes before it) → screen snapshot + key buttons.
 

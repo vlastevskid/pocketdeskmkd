@@ -7,8 +7,6 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,64 +53,6 @@ func (s *Session) working() bool {
 	live := s.live != nil
 	s.mu.Unlock()
 	return live || s.term.Busy()
-}
-
-// projects lists the direct subfolders of projects_dir (hidden ones skipped).
-func (a *App) projects() ([]string, error) {
-	entries, err := os.ReadDir(a.cfg.projectsReal)
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		if _, err := a.projectDir(e.Name()); err == nil {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	return names, nil
-}
-
-// projectDir resolves a project name to a direct subfolder of projects_dir, symlinks resolved.
-func (a *App) projectDir(name string) (string, error) {
-	if name == "" || name == "." || name == ".." || strings.ContainsRune(name, '/') {
-		return "", errors.New("bad project name")
-	}
-	real, err := filepath.EvalSymlinks(filepath.Join(a.cfg.projectsReal, name))
-	if err != nil {
-		return "", err
-	}
-	if filepath.Dir(real) != a.cfg.projectsReal {
-		return "", errors.New("not a direct subfolder of projects_dir")
-	}
-	fi, err := os.Stat(real)
-	if err != nil {
-		return "", err
-	}
-	if !fi.IsDir() {
-		return "", errors.New("not a folder")
-	}
-	return real, nil
-}
-
-func (a *App) pickProject(name string) {
-	a.mu.Lock()
-	s := a.sessions[name]
-	if s != nil {
-		a.active = name
-	}
-	a.mu.Unlock()
-	if s != nil {
-		a.post("Now on <b>"+esc(name)+"</b>.", nil)
-		return
-	}
-	id, err := a.send("<b>"+esc(name)+"</b>", kb2("Continue last conversation", "c", "New conversation", "n"))
-	if err == nil {
-		a.setCtx(id, []string{name})
-	}
 }
 
 func (a *App) openProject(name string, cont, force bool) {

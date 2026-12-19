@@ -39,3 +39,9 @@
 - [x] Top-bar icon: status, open bot, Settings, Stop
 - [x] Settings: change token / projects folder (restart), unlink
 - [ ] Install on a second PC with the one-liner
+
+## 6. Folders and /clear
+- [x] Folder browsing: listing, subfolders, Up, Continue (if saved) / New
+- [x] Folder tap and `/clear` delete the chat (48 h limit)
+- [x] `/` menu in Telegram (setMyCommands)
+- [ ] Try on the phone

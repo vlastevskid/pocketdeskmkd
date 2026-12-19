@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os/exec"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,6 +45,9 @@ type App struct {
 	settingsMu sync.Mutex
 	welcome    bool   // just set up: show how to link
 	botName    string // the bot's @username
+
+	maxID   atomic.Int64 // newest message id seen in the chat
+	cleared atomic.Int64 // messages up to this id were cleared
 }
 
 func newApp(cfg *Config, cfgPath, hooksPath string) *App {
@@ -90,6 +94,7 @@ func (a *App) run(ctx context.Context) error {
 		a.botName = me.Username
 		a.tray.SetBot(me.Username)
 	}
+	go a.setCommands()
 
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	if _, err := a.bot.DeleteWebhook(dctx, &bot.DeleteWebhookParams{DropPendingUpdates: true}); err != nil {
@@ -182,8 +187,10 @@ func (a *App) handle(ctx context.Context, b *bot.Bot, u *models.Update) {
 		return
 	}
 	if u.Message != nil {
+		a.sawID(u.Message.ID)
 		a.onMessage(u.Message)
 	} else {
+		a.sawID(u.CallbackQuery.Message.Message.ID)
 		a.onCallback(u.CallbackQuery)
 	}
 }
@@ -278,6 +285,8 @@ func (a *App) onMessage(m *models.Message) {
 		a.cmdKeys()
 	case "/stop":
 		a.cmdStop()
+	case "/clear":
+		go a.cmdClear()
 	case "/start":
 		a.post("Linked ✓\nUse /projects to start.", nil)
 	default:
@@ -289,39 +298,6 @@ func (a *App) activeSession() *Session {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.sessions[a.active]
-}
-
-func (a *App) cmdProjects() {
-	names, err := a.projects()
-	if err != nil {
-		a.post("Cannot read projects_dir: "+esc(err.Error()), nil)
-		return
-	}
-	if len(names) == 0 {
-		a.post("No folders in projects_dir.", nil)
-		return
-	}
-	var rows [][]models.InlineKeyboardButton
-	a.mu.Lock()
-	for i, n := range names {
-		mark := "–"
-		if s := a.sessions[n]; s != nil {
-			mark = "○"
-			if s.working() {
-				mark = "●"
-			}
-		}
-		label := mark + " " + n
-		if n == a.active {
-			label += " ⬅"
-		}
-		rows = append(rows, []models.InlineKeyboardButton{{Text: label, CallbackData: "p:" + strconv.Itoa(i)}})
-	}
-	a.mu.Unlock()
-	id, err := a.send("Projects  (● working · ○ waiting · – closed)", kb(rows))
-	if err == nil {
-		a.setCtx(id, names)
-	}
 }
 
 func (a *App) cmdScreen() {
@@ -385,16 +361,41 @@ func (a *App) onCallback(cq *models.CallbackQuery) {
 	kind, rest, _ := strings.Cut(cq.Data, ":")
 	names := a.getCtx(mid)
 	switch kind {
-	case "p": // project picked from /projects
+	case "p": // folder picked: clear the chat, show it
 		i, err := strconv.Atoi(rest)
-		if err != nil || i < 0 || i >= len(names) {
+		if err != nil || i < 1 || i >= len(names) {
 			ack("Expired. Send /projects again.")
 			return
 		}
 		ack("")
-		a.pickProject(names[i])
+		go a.pickFolder(names[i])
+	case "u", "h": // up one folder / all projects
+		if len(names) < 1 {
+			ack("Expired. Send /projects again.")
+			return
+		}
+		ack("")
+		up := ""
+		if kind == "u" {
+			if up = path.Dir(names[0]); up == "." {
+				up = ""
+			}
+		}
+		go a.pickFolder(up)
+	case "r", "s": // open Claude here: new conversation (/clear) / close it
+		if len(names) < 1 || names[0] == "" {
+			ack("Expired. Send /projects again.")
+			return
+		}
+		a.dropButtons(mid)
+		ack("")
+		if kind == "r" {
+			go a.newInOpen(names[0])
+		} else {
+			go a.closeOpen(names[0])
+		}
 	case "c", "n", "y": // continue / new / start anyway
-		if len(names) != 1 {
+		if len(names) < 1 || names[0] == "" {
 			ack("Expired. Send /projects again.")
 			return
 		}
@@ -478,6 +479,7 @@ func (a *App) send(html string, markup models.ReplyMarkup) (int, error) {
 		})
 		if err == nil {
 			id = m.ID
+			a.sawID(m.ID)
 		}
 		return err
 	})
@@ -487,10 +489,13 @@ func (a *App) send(html string, markup models.ReplyMarkup) (int, error) {
 // post queues an HTML message without waiting.
 func (a *App) post(html string, markup models.ReplyMarkup) {
 	a.q.push(&job{fn: func(ctx context.Context, b *bot.Bot) error {
-		_, err := b.SendMessage(ctx, &bot.SendMessageParams{
+		m, err := b.SendMessage(ctx, &bot.SendMessageParams{
 			ChatID: a.chat(), Text: html, ParseMode: models.ParseModeHTML, ReplyMarkup: markup,
 			LinkPreviewOptions: &models.LinkPreviewOptions{IsDisabled: bot.True()},
 		})
+		if err == nil {
+			a.sawID(m.ID)
+		}
 		return err
 	}})
 }
@@ -539,11 +544,14 @@ func (a *App) dropButtons(id int) {
 
 func (a *App) sendFile(name, content, caption string) {
 	a.q.push(&job{fn: func(ctx context.Context, b *bot.Bot) error {
-		_, err := b.SendDocument(ctx, &bot.SendDocumentParams{
+		m, err := b.SendDocument(ctx, &bot.SendDocumentParams{
 			ChatID:   a.chat(),
 			Document: &models.InputFileUpload{Filename: name, Data: strings.NewReader(content)},
 			Caption:  caption, ParseMode: models.ParseModeHTML,
 		})
+		if err == nil {
+			a.sawID(m.ID)
+		}
 		return err
 	}})
 }
@@ -666,4 +674,20 @@ func (a *App) showWelcome() {
 	text += "To stop it: the orange >_ icon in the top bar → Stop pocketdeskmkd.\n" +
 		"To start it again: the pocketdeskmkd icon in the app menu or on the Desktop."
 	exec.Command("zenity", "--info", "--no-markup", "--title=pocketdeskmkd", "--width=420", "--text", text).Run()
+}
+
+// setCommands fills Telegram's "/" menu in the bot chat.
+func (a *App) setCommands() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, err := a.bot.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: []models.BotCommand{
+		{Command: "projects", Description: "Pick a project folder"},
+		{Command: "clear", Description: "Clear this chat"},
+		{Command: "screen", Description: "Snapshot of Claude's screen"},
+		{Command: "keys", Description: "Key buttons (Enter, Esc, arrows…)"},
+		{Command: "stop", Description: "Close Claude in the active project"},
+	}})
+	if err != nil {
+		log.Printf("setMyCommands: %v", err)
+	}
 }
