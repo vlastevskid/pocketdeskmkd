@@ -272,3 +272,13 @@ func TestStopClears(t *testing.T) {
 		t.Fatalf("calls %v batches %v", f.calls, f.batches)
 	}
 }
+
+func TestOfflineClears(t *testing.T) {
+	f := &fakeDeletes{}
+	a := testClearApp(t, f)
+	<-a.goOffline()
+	if len(f.calls) < 2 || f.calls[0] != "sendMessage" || f.texts[0] != "🔴 Offline" ||
+		f.calls[1] != "deleteMessages" || f.batches[0][0] != 299 {
+		t.Fatalf("calls %v texts %v batches %v", f.calls, f.texts, f.batches)
+	}
+}

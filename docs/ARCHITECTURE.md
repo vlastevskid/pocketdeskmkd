@@ -37,7 +37,7 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 4. Telegram: `getMe` → `deleteWebhook?drop_pending_updates=true` (drops old messages) → `startTime = now` → "🟢 Online" (to me, if linked) → `notify-send "pocketdeskmkd online"` → long polling.
 
 **Stop** (`SIGTERM` from the top-bar Stop or the second click). Telegram rejects the token → `bot_token` cleared, error shown, restart → setup.
-1. "🔴 Offline", stop polling.
+1. "🔴 Offline", then clear the chat above it (in the background, waited for up to 10 s at the end), stop polling.
 2. Each session: `Esc` if busy, type `/exit`, wait up to 10 s; then `SIGHUP` to its process group, `SIGKILL` after 5 s.
 3. Exit.
 

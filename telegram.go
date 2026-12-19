@@ -130,13 +130,7 @@ func (a *App) run(ctx context.Context) error {
 		all = append(all, s)
 	}
 	a.mu.Unlock()
-	if a.owner.Load() != 0 {
-		done := a.sendWait("🔴 Offline", nil)
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-		}
-	}
+	cleared := a.goOffline()
 	stopPolling()
 	var wg sync.WaitGroup
 	for _, s := range all {
@@ -144,6 +138,10 @@ func (a *App) run(ctx context.Context) error {
 		go func() { defer wg.Done(); a.stopSession(s) }()
 	}
 	wg.Wait()
+	select {
+	case <-cleared:
+	case <-time.After(10 * time.Second):
+	}
 	select {
 	case <-polled:
 	case <-time.After(3 * time.Second):
@@ -501,10 +499,26 @@ func (a *App) post(html string, markup models.ReplyMarkup) {
 	}})
 }
 
-func (a *App) sendWait(html string, markup models.ReplyMarkup) chan error {
-	done := make(chan error, 1)
-	go func() { _, err := a.send(html, markup); done <- err }()
-	return done
+// goOffline sends "🔴 Offline" (waiting up to 5 s), then clears the chat
+// above it in the background. The channel closes when the clearing is done.
+func (a *App) goOffline() chan struct{} {
+	cleared := make(chan struct{})
+	if a.owner.Load() == 0 {
+		close(cleared)
+		return cleared
+	}
+	sent := make(chan int, 1)
+	go func() { id, _ := a.send("🔴 Offline", nil); sent <- id }()
+	select {
+	case id := <-sent:
+		if id != 0 {
+			go func() { a.clearChat(id); close(cleared) }()
+			return cleared
+		}
+	case <-time.After(5 * time.Second):
+	}
+	close(cleared)
+	return cleared
 }
 
 // edit replaces a message's text; queued edits of the same message are merged.

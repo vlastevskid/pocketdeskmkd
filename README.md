@@ -64,7 +64,7 @@ Run the same command again later to update. Settings are saved in `~/.config/poc
 ## Usage
 
 - **Start:** click the **pocketdeskmkd** icon (Desktop or app menu). You get "🟢 Online" in Telegram, and an orange **>_** icon appears in the top bar.
-- **Stop:** top-bar **>_** icon → **Stop pocketdeskmkd**. You get "🔴 Offline". (Clicking the Desktop icon again also asks to stop.)
+- **Stop:** top-bar **>_** icon → **Stop pocketdeskmkd**. You get "🔴 Offline", and the chat above it is cleared. (Clicking the Desktop icon again also asks to stop.)
 - The top-bar menu also shows the status and **Open @yourbot in Telegram**.
 - **Change settings:** top-bar **>_** icon → **Settings…**. It shows your bot, projects folder and linked Telegram account. Pick one and click **Change…** to enter a new bot token, choose another projects folder, or unlink your account (for example, for a new phone). A new token or folder restarts the app; open Claude conversations stay saved.
 - The PC stays awake while the app runs. Messages sent while it was off are dropped, never run late.

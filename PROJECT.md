@@ -67,7 +67,7 @@
 
 ### 4.2 Every day
 - **Click the icon** → notification, Telegram message **"🟢 Online"**, orange **>_** icon in the top bar. Leave the laptop on, plugged in, go out.
-- **Top-bar icon → Stop pocketdeskmkd** (or click the app icon again → "Stop pocketdeskmkd?" → Yes) → **"🔴 Offline"**.
+- **Top-bar icon → Stop pocketdeskmkd** (or click the app icon again → "Stop pocketdeskmkd?" → Yes) → **"🔴 Offline"**, and the chat above it is cleared.
 - Messages sent while it was off are dropped when it starts (never run late).
 - **Top-bar icon → Settings…** → shows bot, projects folder, linked account → change token / folder (app restarts itself) or unlink (new phone).
 - Telegram rejects the token (revoked) → error, then the token window right away.
