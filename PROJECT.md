@@ -1,6 +1,6 @@
 # My Finest Creation — Claude Code from my phone, through Telegram
 
-> Status: **planning only**. Nothing is built yet. Personal tool, **only for me** (not published).
+> Status: **v1 built** (milestones 1–4). Personal tool, built for my own use; the code is public. User guide: [README.md](README.md).
 > Working name: `pocketdeskmkd` ("mkd" = made in Macedonia 🇲🇰).
 > Last updated: 2026-12-18
 >
