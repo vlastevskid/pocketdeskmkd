@@ -106,6 +106,9 @@ func (a *App) startSession(name, dir string, cont bool) error {
 		return nil
 	}
 	args := []string{"--settings", a.hooksPath}
+	if a.uploads != "" {
+		args = append(args, "--add-dir", a.uploads) // photos and files sent to the bot
+	}
 	if cont {
 		args = append(args, "--continue")
 	}

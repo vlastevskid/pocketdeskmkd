@@ -58,6 +58,7 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 | `/screen` | virtual screen as text in `<pre>` |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
 | `/stop` | send "Closing…", clear the chat above it, type `/exit` → reply `cd <project> && claude --continue` |
+| photo / file | `getFile` → download to `~/.cache/pocketdeskmkd/uploads/<time>-<n>-<name>` → typed in as `caption\n\nAttached: <path>`; same `media_group_id` within 1.5 s = one prompt |
 | anything else | typed into Claude (also `/compact`, `/model`, …) |
 
 ## 4. Terminal

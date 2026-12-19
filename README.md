@@ -74,6 +74,7 @@ Run the same command again later to update. Settings are saved in `~/.config/poc
 | `/projects` | your project folders as buttons, with status (● working · ○ waiting · – closed) |
 | tap a folder | clears the chat, then shows what's in the folder, its subfolders as buttons (to go deeper), **⬆️ Up**, and **▶️ Continue last conversation** (only if there is one) / **✨ New conversation** |
 | any text | typed into Claude as one prompt (queued if Claude is busy) |
+| a photo or file | saved on the PC and given to Claude with your caption (several photos sent together = one prompt; up to 20 MB) |
 | `/clear` | clears the whole chat (Telegram only allows deleting messages under 48 hours old) |
 | `/compact`, `/model`, … | any other `/` command goes straight to Claude |
 | `/screen` | a text snapshot of Claude's screen |
@@ -94,6 +95,7 @@ Your Telegram account can make Claude run commands on your laptop. **Treat it li
 - Only the linked Telegram user id is obeyed. Everyone else, groups and old messages are ignored.
 - Turn on Telegram **Two-Step Verification**.
 - The app runs as you, never as root, and opens no port. It can only start `claude` in folders inside `projects_dir` (no hidden folders, nothing outside it, symlinks checked), paste text and press a fixed set of keys. It never runs a shell command itself.
+- Photos and files you send are saved in `~/.cache/pocketdeskmkd/uploads` (only you can read it; deleted after 7 days), outside your projects.
 - Bot chats are **not end-to-end encrypted**. Telegram can read them, so don't paste secrets.
 
 Full rules: [docs/SECURITY.md](docs/SECURITY.md).
@@ -113,6 +115,7 @@ make install   # binary to ~/.local/bin, icon to the app menu and Desktop
 | `main.go` | start, stop on second click, `hook` subcommand |
 | `telegram.go` | polling, owner check, commands, buttons, send queue |
 | `folders.go` | `/projects`, folder browsing, `/clear` |
+| `uploads.go` | photos and files sent to the bot |
 | `session.go` | continue / new, already-open check, stop |
 | `terminal.go` | PTY + virtual screen, typing, keys, snapshots |
 | `hooks.go` | `hook.sock` receiver |

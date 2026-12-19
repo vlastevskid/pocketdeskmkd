@@ -45,3 +45,8 @@
 - [x] Folder tap and `/clear` delete the chat (48 h limit)
 - [x] `/` menu in Telegram (setMyCommands)
 - [ ] Try on the phone
+
+## 7. Photos and files
+- [x] Photo / file → uploads folder → path typed into Claude (`--add-dir`); albums = one prompt
+- [x] Claude reads an attached image (checked with `claude -p`)
+- [ ] Try from the phone

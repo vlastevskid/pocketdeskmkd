@@ -121,7 +121,14 @@ func run() error {
 	tray, endTray := startTray()
 	defer endTray()
 
+	uploads, err := uploadsDir()
+	if err != nil {
+		return err
+	}
+	cleanUploads(uploads)
+
 	app := newApp(cfg, cfgPath, hooksPath)
+	app.uploads = uploads
 	app.tray, app.welcome = tray, welcome
 	tray.OnSettings(app.settings)
 	sock := filepath.Join(rdir, "hook.sock")

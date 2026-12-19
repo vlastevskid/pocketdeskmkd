@@ -48,6 +48,8 @@ type App struct {
 
 	cleared atomic.Int64 // messages up to this id were cleared
 	clearMu sync.Mutex   // one clear at a time
+	uploads string       // folder for photos and files sent to the bot
+	albums  albums
 }
 
 func newApp(cfg *Config, cfgPath, hooksPath string) *App {
@@ -264,8 +266,12 @@ func (a *App) noteUnknown(u *models.Update, owner int64) {
 
 func (a *App) onMessage(m *models.Message) {
 	text := m.Text
+	if f, ok := fileOf(m); ok {
+		a.onUpload(m, f)
+		return
+	}
 	if text == "" {
-		a.post("Only text messages are supported.", nil)
+		a.post("Send text, photos or files. (Voice, video and stickers aren't supported.)", nil)
 		return
 	}
 	cmd := ""

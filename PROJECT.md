@@ -75,7 +75,7 @@
 ### 4.3 Using Claude
 1. `/projects` → project folder buttons with status (● working · ○ waiting · – closed).
 2. Tap a folder → the folder view is sent, then **everything above it is cleared**: what's in the folder (📁 folders, 📄 files, git branch), its subfolders as buttons (go deeper), **[⬆️ Up]**, and **[▶️ Continue last conversation]** (only if Claude has one for that folder) **[✨ New conversation]**. Any folder inside projects_dir can be a project. Claude already open there → it becomes active; buttons **[✨ New conversation]** (types `/clear` into it) **[⏹ Close Claude]**.
-3. Send a message → typed into Claude as one prompt. While Claude works, it queues it (like typing at the desk).
+3. Send a message → typed into Claude as one prompt. A photo or file → saved in `~/.cache/pocketdeskmkd/uploads` (0700, kept 7 days) and typed in as `caption + Attached: <path>`; an album = one prompt; Claude starts with `--add-dir` for that folder. While Claude works, it queues it (like typing at the desk).
 4. While Claude works: "typing…" in the chat, and an activity log: one message that grows with each command Claude runs (also in background) and each file it writes or edits, with a short code preview. The terminal itself is not sent.
 5. Done: the answer as message(s); very long ones as a `.md` file.
 6. Claude needs me: what it wants to do + the numbered choices from its screen (the whole screen only if there are none) + buttons **[1] [2] [3] [↑] [↓] [Esc] [Enter]**.
@@ -100,7 +100,7 @@
 
 **v1:** everything above.
 
-**Later, only if I miss it:** pick older conversations from Telegram · send photos/files to Claude · Allow/Deny buttons with the exact command · hide secrets in answers · rich formatting.
+**Later, only if I miss it:** pick older conversations from Telegram · Allow/Deny buttons with the exact command · hide secrets in answers · rich formatting.
 
 ---
 
@@ -125,6 +125,7 @@ Three Go libraries, three tools Ubuntu already has.
 /main.go                 start, stop-on-second-click, `hook` subcommand
 /telegram.go             polling, owner check, commands, buttons, send queue
 /folders.go              /projects, folder browsing, /clear
+/uploads.go              photos and files sent to the bot
 /session.go              continue / new, already-open check, stop
 /terminal.go             PTY + virtual screen, typing, keys, snapshots
 /hooks.go                hook.sock receiver
@@ -158,6 +159,7 @@ Three Go libraries, three tools Ubuntu already has.
 | 2026-12-18 | Stopping ends sessions; handover via `claude --continue` | Simplest; Claude saves conversations. |
 | 2026-12-18 | **Only for me:** no installer, releases, tray, web page, database, QR linking | Config file + `make install`; click to start/stop; first `/start` + Allow links my account. |
 | 2026-12-18 | No live terminal in the chat: answers + activity log (commands, code) from the `PreToolUse` hook | Less noise on the phone; I see what Claude does, not its screen. |
+| 2026-12-19 | **Photos and files to Claude**: saved outside the projects, `--add-dir`, path in the prompt | Screenshots from the phone; nothing lands in a repo; no extra service. |
 | 2026-12-19 | **Folder browsing; tapping a folder clears the chat; `/clear` is the bot's** (Claude's `/clear` = **New conversation** in an open folder) | Any folder can be a project; a clean chat per folder. |
 | 2026-12-19 | **Public repo; one-line `install.sh`; token asked in a window; top-bar icon with Stop** (`fyne.io/systray`) | Setting up another PC must be one command; stopping shouldn't mean finding the Desktop icon. |
 | 2026-12-18 | Spike fixes: vt10x; ignore `idle_prompt`; busy = footer shows `esc to interrupt`; snapshot if no `SessionStart` after 10 s; ↑ ↓ keys; absolute hook path | Found in the spike (see docs/ARCHITECTURE.md §7). |
