@@ -13,7 +13,7 @@
 - [x] Answer read from `transcript_path`
 - [ ] Message from the phone on mobile data arrives within ~2 s
 - [x] `/exit` then `claude --continue` restores the conversation
-- [ ] `systemd-inhibit` keeps the laptop awake with the lid closed
+- [x] `systemd-inhibit` keeps the laptop awake with the lid closed (checked 2026-12-19)
 
 ## 2. App
 - [x] Start / second click stops (`app.pid`, zenity, SIGTERM); "Online" / "Offline"
