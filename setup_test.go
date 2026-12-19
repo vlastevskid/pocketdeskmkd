@@ -42,7 +42,7 @@ func TestCheckToken(t *testing.T) {
 
 func TestTrayIcon(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(trayIcon()))
-	if err != nil || img.Bounds().Dx() != 64 || img.Bounds().Dy() != 64 {
+	if err != nil || img.Bounds().Dx() != 256 || img.Bounds().Dy() != 256 {
 		t.Fatalf("icon: %v %v", err, img)
 	}
 }

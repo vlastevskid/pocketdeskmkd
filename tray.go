@@ -1,10 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"image"
-	"image/color"
-	"image/png"
+	_ "embed"
 	"os"
 	"os/exec"
 	"sync"
@@ -91,49 +88,9 @@ func (t *Tray) SetBot(name string) {
 	}()
 }
 
-// trayIcon draws a terminal prompt (>_) on an orange rounded square.
-func trayIcon() []byte {
-	rows := []string{
-		"..oooooooooooo..",
-		".oooooooooooooo.",
-		"oooooooooooooooo",
-		"oowwoooooooooooo",
-		"ooowwooooooooooo",
-		"oooowwoooooooooo",
-		"ooooowwooooooooo",
-		"oooooowwoooooooo",
-		"oooooowwoooooooo",
-		"ooooowwooooooooo",
-		"oooowwoooooooooo",
-		"ooowwooooooooooo",
-		"oowwoooowwwwwwoo",
-		"oooooooowwwwwwoo",
-		".oooooooooooooo.",
-		"..oooooooooooo..",
-	}
-	const scale = 4
-	orange := color.NRGBA{0xD9, 0x77, 0x57, 0xFF}
-	white := color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}
-	img := image.NewNRGBA(image.Rect(0, 0, 16*scale, 16*scale))
-	for y, row := range rows {
-		for x, ch := range row {
-			var c color.NRGBA
-			switch ch {
-			case 'o':
-				c = orange
-			case 'w':
-				c = white
-			default:
-				continue
-			}
-			for dy := 0; dy < scale; dy++ {
-				for dx := 0; dx < scale; dx++ {
-					img.SetNRGBA(x*scale+dx, y*scale+dy, c)
-				}
-			}
-		}
-	}
-	var buf bytes.Buffer
-	png.Encode(&buf, img)
-	return buf.Bytes()
-}
+// trayIcon is the app icon (also used by the Desktop shortcut): >_ on orange.
+//
+//go:embed pocketdeskmkd.png
+var trayIconPNG []byte
+
+func trayIcon() []byte { return trayIconPNG }
