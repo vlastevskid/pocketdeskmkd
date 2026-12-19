@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -32,7 +33,19 @@ func main() {
 		showError("pocketdeskmkd: " + err.Error())
 		os.Exit(1)
 	}
+	if restartRequested.Load() {
+		// Same PID, so systemd-inhibit keeps the laptop awake; the lock fd closes on exec.
+		self, err := os.Executable()
+		if err == nil {
+			err = syscall.Exec(self, os.Args, os.Environ())
+		}
+		showError("pocketdeskmkd: could not restart: " + err.Error())
+		os.Exit(1)
+	}
 }
+
+// restartRequested: run returned to start again with the new config.json.
+var restartRequested atomic.Bool
 
 func run() error {
 	cdir, err := configDir()
@@ -110,6 +123,7 @@ func run() error {
 
 	app := newApp(cfg, cfgPath, hooksPath)
 	app.tray, app.welcome = tray, welcome
+	tray.OnSettings(app.settings)
 	sock := filepath.Join(rdir, "hook.sock")
 	ln, err := listenHooks(sock, app.onHook)
 	if err != nil {
@@ -122,9 +136,13 @@ func run() error {
 	defer stop()
 	err = app.run(ctx)
 	if errors.Is(err, errTokenRejected) {
-		cfg.BotToken = "" // the next start asks for a new one
-		saveConfig(cfgPath, cfg)
-		return errors.New("Telegram rejected the bot token (revoked?). Click the pocketdeskmkd icon again to enter a new one.")
+		cfg.BotToken = "" // the restart asks for a new one
+		if err := saveConfig(cfgPath, cfg); err != nil {
+			return err
+		}
+		showError("Telegram rejected the bot token (revoked or wrong?). Enter a new one.")
+		restartRequested.Store(true)
+		return nil
 	}
 	return err
 }

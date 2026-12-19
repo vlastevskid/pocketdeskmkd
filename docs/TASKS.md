@@ -36,5 +36,6 @@
 ## 5. Easy setup
 - [x] `install.sh`: one `curl … | bash` → tools, code, Go, Claude Code, build, icons, start
 - [x] First start: token + projects folder in windows (token checked with Telegram)
-- [x] Top-bar icon: status, open bot, Stop
+- [x] Top-bar icon: status, open bot, Settings, Stop
+- [x] Settings: change token / projects folder (restart), unlink
 - [ ] Install on a second PC with the one-liner

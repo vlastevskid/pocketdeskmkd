@@ -33,10 +33,10 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 1. Try to lock `app.pid` (`flock`).
    - **Locked by a running app** → `zenity --question "Stop pocketdeskmkd?"` → Yes → send `SIGTERM` to that PID → exit.
 2. Read `config.json`. Missing, or `bot_token` empty → setup: `zenity --entry` for the token (checked with `getMe`), `zenity --file-selection --directory` for `projects_dir` → write `config.json`.
-3. Top-bar icon (`fyne.io/systray`, StatusNotifierItem over D-Bus): status line, **Open @bot in Telegram**, **Stop** (= `SIGTERM` to itself). Write `hooks.json`, open `hook.sock`.
+3. Top-bar icon (`fyne.io/systray`, StatusNotifierItem over D-Bus): status line, **Open @bot in Telegram**, **Settings…** (`zenity --list` of bot / folder / account → change token or folder → save → restart by `exec` of itself, same PID so `systemd-inhibit` holds; or unlink → `owner_id` 0), **Stop** (= `SIGTERM` to itself). Write `hooks.json`, open `hook.sock`.
 4. Telegram: `getMe` → `deleteWebhook?drop_pending_updates=true` (drops old messages) → `startTime = now` → "🟢 Online" (to me, if linked) → `notify-send "pocketdeskmkd online"` → long polling.
 
-**Stop** (`SIGTERM` from the top-bar Stop or the second click). Telegram rejects the token → `bot_token` cleared, so the next start runs setup.
+**Stop** (`SIGTERM` from the top-bar Stop or the second click). Telegram rejects the token → `bot_token` cleared, error shown, restart → setup.
 1. "🔴 Offline", stop polling.
 2. Each session: `Esc` if busy, type `/exit`, wait up to 10 s; then `SIGHUP` to its process group, `SIGKILL` after 5 s.
 3. Exit.

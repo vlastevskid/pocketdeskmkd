@@ -69,7 +69,8 @@
 - **Click the icon** → notification, Telegram message **"🟢 Online"**, orange **>_** icon in the top bar. Leave the laptop on, plugged in, go out.
 - **Top-bar icon → Stop pocketdeskmkd** (or click the app icon again → "Stop pocketdeskmkd?" → Yes) → **"🔴 Offline"**.
 - Messages sent while it was off are dropped when it starts (never run late).
-- Telegram rejects the token (revoked) → error; the next click asks for a new one.
+- **Top-bar icon → Settings…** → shows bot, projects folder, linked account → change token / folder (app restarts itself) or unlink (new phone).
+- Telegram rejects the token (revoked) → error, then the token window right away.
 
 ### 4.3 Using Claude
 1. `/projects` → project buttons with status (● working · ○ waiting · – closed).
@@ -128,7 +129,8 @@ Three Go libraries, three tools Ubuntu already has.
 /answer.go               transcript reader, splitting
 /config.go               config.json
 /setup.go                first-start windows (token, projects folder)
-/tray.go                 top-bar icon (status, open bot, Stop)
+/tray.go                 top-bar icon (status, open bot, Settings, Stop)
+/settings.go             Settings window, restart
 /install.sh              one-line installer
 /pocketdeskmkd.desktop
 /Makefile                build + install

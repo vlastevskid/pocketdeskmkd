@@ -57,7 +57,7 @@ Then, on your phone, send `/start` to your bot. A window on the PC asks **"Allow
 
 If Claude Code was just installed, run `claude` once in a terminal and log in.
 
-Run the same command again later to update. Settings are saved in `~/.config/pocketdeskmkd/config.json` (only you can read it).
+Run the same command again later to update. Settings are saved in `~/.config/pocketdeskmkd/config.json` (only you can read it); change them from the top-bar icon → **Settings…**.
 
 **Two PCs:** give each PC its own bot. Telegram lets only one program at a time read a bot's messages.
 
@@ -66,6 +66,7 @@ Run the same command again later to update. Settings are saved in `~/.config/poc
 - **Start:** click the **pocketdeskmkd** icon (Desktop or app menu). You get "🟢 Online" in Telegram, and an orange **>_** icon appears in the top bar.
 - **Stop:** top-bar **>_** icon → **Stop pocketdeskmkd**. You get "🔴 Offline". (Clicking the Desktop icon again also asks to stop.)
 - The top-bar menu also shows the status and **Open @yourbot in Telegram**.
+- **Change settings:** top-bar **>_** icon → **Settings…**. It shows your bot, projects folder and linked Telegram account. Pick one and click **Change…** to enter a new bot token, choose another projects folder, or unlink your account (for example, for a new phone). A new token or folder restarts the app; open Claude conversations stay saved.
 - The PC stays awake while the app runs. Messages sent while it was off are dropped, never run late.
 
 | In Telegram | Does |
@@ -113,5 +114,6 @@ make install   # binary to ~/.local/bin, icon to the app menu and Desktop
 | `answer.go` | reading answers from Claude's transcript |
 | `config.go` | `config.json` |
 | `setup.go` | first-start windows: bot token + projects folder |
-| `tray.go` | top-bar icon: status, open bot, Stop |
+| `tray.go` | top-bar icon: status, open bot, Settings, Stop |
+| `settings.go` | Settings window: change token / folder, unlink, restart |
 | `install.sh` | the one-line installer |

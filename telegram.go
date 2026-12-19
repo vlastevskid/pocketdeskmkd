@@ -40,9 +40,10 @@ type App struct {
 	stopping    bool
 	linkMu      sync.Mutex
 
-	tray    *Tray  // top-bar icon (may be nil)
-	welcome bool   // just set up: show how to link
-	botName string // the bot's @username
+	tray       *Tray // top-bar icon (may be nil)
+	settingsMu sync.Mutex
+	welcome    bool   // just set up: show how to link
+	botName    string // the bot's @username
 }
 
 func newApp(cfg *Config, cfgPath, hooksPath string) *App {
