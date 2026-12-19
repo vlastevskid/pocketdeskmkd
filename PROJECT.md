@@ -87,7 +87,7 @@
 | `/clear` | delete the chat's messages (under 48 h old, Telegram's limit) |
 | `/screen` | snapshot of the active session (only when I ask) |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
-| `/stop` | close Claude in the active project + the command to continue at the desk |
+| `/stop` | close Claude in the active project, clear the chat + the command to continue at the desk |
 
 ### 4.4 Phone ⇄ desk
 - **Phone → desk:** `/stop` → bot replies `cd ~/Desktop/My\ projects/boothpost && claude --continue`.

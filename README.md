@@ -78,7 +78,7 @@ Run the same command again later to update. Settings are saved in `~/.config/poc
 | `/compact`, `/model`, … | any other `/` command goes straight to Claude |
 | `/screen` | a text snapshot of Claude's screen |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
-| `/stop` | close Claude in the active project and get the command to continue at the desk |
+| `/stop` | close Claude in the active project, clear the chat, and get the command to continue at the desk |
 
 If Claude is already open in a folder you tap, your messages go to it, and the buttons are **✨ New conversation** (Claude's own `/clear`) and **⏹ Close Claude**.
 

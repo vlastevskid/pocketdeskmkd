@@ -57,7 +57,7 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 | `/clear` | send "🧹 Chat cleared" first, then delete every message above it down to the last clear (first time: 3000 back), 100 per `deleteMessages`; a failing batch (too old) → one by one, stop at the first that fails. Deletes go straight to Telegram (not the send queue), so new messages aren't held up; 429 → wait and retry |
 | `/screen` | virtual screen as text in `<pre>` |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
-| `/stop` | type `/exit` → reply `cd <project> && claude --continue` |
+| `/stop` | send "Closing…", clear the chat above it, type `/exit` → reply `cd <project> && claude --continue` |
 | anything else | typed into Claude (also `/compact`, `/model`, …) |
 
 ## 4. Terminal

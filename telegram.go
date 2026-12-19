@@ -282,7 +282,7 @@ func (a *App) onMessage(m *models.Message) {
 	case "/keys":
 		a.cmdKeys()
 	case "/stop":
-		a.cmdStop()
+		go a.cmdStop()
 	case "/clear":
 		go a.cmdClear()
 	case "/start":
@@ -318,14 +318,21 @@ func (a *App) cmdKeys() {
 	}, 0, 0))
 }
 
+// cmdStop is /stop: close the active Claude and clear the chat (the
+// "Closing…" line stays, and "closed · continue at the PC" follows it).
 func (a *App) cmdStop() {
 	s := a.activeSession()
-	if s == nil {
-		a.post("No project open.", nil)
-		return
+	text := "No project open. /projects"
+	if s != nil {
+		text = "Closing <b>" + esc(s.name) + "</b>…"
 	}
-	a.post("Closing <b>"+esc(s.name)+"</b>…", nil)
-	go a.stopSession(s)
+	id, err := a.send(text, nil)
+	if s != nil {
+		go a.stopSession(s)
+	}
+	if err == nil {
+		a.clearChat(id)
+	}
 }
 
 func (a *App) typePrompt(text string) {

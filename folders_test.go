@@ -263,3 +263,12 @@ func TestPickFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestStopClears(t *testing.T) {
+	f := &fakeDeletes{}
+	a := testClearApp(t, f)
+	a.cmdStop() // no project open: still sends a line, then clears above it
+	if len(f.calls) < 2 || f.calls[0] != "sendMessage" || f.calls[1] != "deleteMessages" || f.batches[0][0] != 299 {
+		t.Fatalf("calls %v batches %v", f.calls, f.batches)
+	}
+}
