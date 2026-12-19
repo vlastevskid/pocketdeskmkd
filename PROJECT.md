@@ -74,7 +74,7 @@
 
 ### 4.3 Using Claude
 1. `/projects` → project folder buttons with status (● working · ○ waiting · – closed).
-2. Tap a folder → **the chat is cleared**, then: what's in the folder (📁 folders, 📄 files, git branch), its subfolders as buttons (go deeper), **[⬆️ Up]**, and **[▶️ Continue last conversation]** (only if Claude has one for that folder) **[✨ New conversation]**. Any folder inside projects_dir can be a project. Claude already open there → it becomes active; buttons **[✨ New conversation]** (types `/clear` into it) **[⏹ Close Claude]**.
+2. Tap a folder → the folder view is sent, then **everything above it is cleared**: what's in the folder (📁 folders, 📄 files, git branch), its subfolders as buttons (go deeper), **[⬆️ Up]**, and **[▶️ Continue last conversation]** (only if Claude has one for that folder) **[✨ New conversation]**. Any folder inside projects_dir can be a project. Claude already open there → it becomes active; buttons **[✨ New conversation]** (types `/clear` into it) **[⏹ Close Claude]**.
 3. Send a message → typed into Claude as one prompt. While Claude works, it queues it (like typing at the desk).
 4. While Claude works: "typing…" in the chat, and an activity log: one message that grows with each command Claude runs (also in background) and each file it writes or edits, with a short code preview. The terminal itself is not sent.
 5. Done: the answer as message(s); very long ones as a `.md` file.

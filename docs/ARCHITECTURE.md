@@ -53,8 +53,8 @@ systemd-inhibit --what=sleep:idle:handle-lid-switch --who=pocketdeskmkd --why="C
 | Command | Action |
 |---|---|
 | `/projects` | folders in `projects_dir` + status → buttons |
-| folder tap | `deleteMessages` (clear) → folder view: listing, subfolder buttons, Up, **[Continue last]** (if `~/.claude/projects/<dir>/*.jsonl` exists) **[New]**; open session → **[New]** = `/clear` typed, **[Close]** |
-| `/clear` | delete messages from the newest id seen down to the last clear (first time: 3000 back), 100 per `deleteMessages`; a failing batch (too old) → one by one, stop at the first that fails |
+| folder tap | folder view sent first, then everything above it deleted (so the chat never goes empty). Folder view: listing, subfolder buttons, Up, **[Continue last]** (if `~/.claude/projects/<dir>/*.jsonl` exists) **[New]**; open session → **[New]** = `/clear` typed, **[Close]** |
+| `/clear` | send "🧹 Chat cleared" first, then delete every message above it down to the last clear (first time: 3000 back), 100 per `deleteMessages`; a failing batch (too old) → one by one, stop at the first that fails. Deletes go straight to Telegram (not the send queue), so new messages aren't held up; 429 → wait and retry |
 | `/screen` | virtual screen as text in `<pre>` |
 | `/keys` | buttons: Enter, Esc, Ctrl+C, 1, 2, 3, ↑, ↓, Shift+Tab |
 | `/stop` | type `/exit` → reply `cd <project> && claude --continue` |

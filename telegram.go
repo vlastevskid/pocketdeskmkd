@@ -46,8 +46,8 @@ type App struct {
 	welcome    bool   // just set up: show how to link
 	botName    string // the bot's @username
 
-	maxID   atomic.Int64 // newest message id seen in the chat
 	cleared atomic.Int64 // messages up to this id were cleared
+	clearMu sync.Mutex   // one clear at a time
 }
 
 func newApp(cfg *Config, cfgPath, hooksPath string) *App {
@@ -187,10 +187,8 @@ func (a *App) handle(ctx context.Context, b *bot.Bot, u *models.Update) {
 		return
 	}
 	if u.Message != nil {
-		a.sawID(u.Message.ID)
 		a.onMessage(u.Message)
 	} else {
-		a.sawID(u.CallbackQuery.Message.Message.ID)
 		a.onCallback(u.CallbackQuery)
 	}
 }
@@ -479,7 +477,6 @@ func (a *App) send(html string, markup models.ReplyMarkup) (int, error) {
 		})
 		if err == nil {
 			id = m.ID
-			a.sawID(m.ID)
 		}
 		return err
 	})
@@ -489,13 +486,10 @@ func (a *App) send(html string, markup models.ReplyMarkup) (int, error) {
 // post queues an HTML message without waiting.
 func (a *App) post(html string, markup models.ReplyMarkup) {
 	a.q.push(&job{fn: func(ctx context.Context, b *bot.Bot) error {
-		m, err := b.SendMessage(ctx, &bot.SendMessageParams{
+		_, err := b.SendMessage(ctx, &bot.SendMessageParams{
 			ChatID: a.chat(), Text: html, ParseMode: models.ParseModeHTML, ReplyMarkup: markup,
 			LinkPreviewOptions: &models.LinkPreviewOptions{IsDisabled: bot.True()},
 		})
-		if err == nil {
-			a.sawID(m.ID)
-		}
 		return err
 	}})
 }
@@ -544,14 +538,11 @@ func (a *App) dropButtons(id int) {
 
 func (a *App) sendFile(name, content, caption string) {
 	a.q.push(&job{fn: func(ctx context.Context, b *bot.Bot) error {
-		m, err := b.SendDocument(ctx, &bot.SendDocumentParams{
+		_, err := b.SendDocument(ctx, &bot.SendDocumentParams{
 			ChatID:   a.chat(),
 			Document: &models.InputFileUpload{Filename: name, Data: strings.NewReader(content)},
 			Caption:  caption, ParseMode: models.ParseModeHTML,
 		})
-		if err == nil {
-			a.sawID(m.ID)
-		}
 		return err
 	}})
 }

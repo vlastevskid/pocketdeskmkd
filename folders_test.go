@@ -181,9 +181,7 @@ func span(ids []int) [2]int { return [2]int{ids[0], ids[len(ids)-1]} }
 func TestClearChat(t *testing.T) {
 	f := &fakeDeletes{}
 	a := testClearApp(t, f)
-	a.sawID(250)
-	a.sawID(7) // older ids don't lower the max
-	a.clearChat()
+	a.clearChat(251) // 251 is the new message: kept
 	var got [][2]int
 	for _, b := range f.batches {
 		got = append(got, span(b))
@@ -193,8 +191,7 @@ func TestClearChat(t *testing.T) {
 	}
 	// The next clear only goes back to what was already cleared.
 	f.batches = nil
-	a.sawID(260)
-	a.clearChat()
+	a.clearChat(261)
 	if len(f.batches) != 1 || span(f.batches[0]) != [2]int{260, 251} {
 		t.Fatalf("second clear: %v", f.batches)
 	}
@@ -203,8 +200,7 @@ func TestClearChat(t *testing.T) {
 func TestClearChatTooOld(t *testing.T) {
 	f := &fakeDeletes{tooOld: 120}
 	a := testClearApp(t, f)
-	a.sawID(250)
-	a.clearChat()
+	a.clearChat(251)
 	// 250-151 goes in one batch; 150-51 fails, so 150..120 one by one, stop at 119.
 	if len(f.batches) != 2 || span(f.batches[1]) != [2]int{150, 51} {
 		t.Fatalf("batches: %v", f.batches)
@@ -220,10 +216,16 @@ func TestPickFolder(t *testing.T) {
 	b, root := testRoot(t)
 	a.cfg = b.cfg
 	t.Setenv("HOME", t.TempDir()) // no saved conversations
-	a.sawID(20)
-	a.pickFolder("shop")
-	if len(f.calls) != 2 || f.calls[0] != "deleteMessages" || f.calls[1] != "sendMessage" {
-		t.Fatalf("calls: %v (want the chat cleared, then the folder)", f.calls)
+	a.setCtx(150, []string{"old"})
+	a.pickFolder("shop") // the fake server gives the new message id 300
+	if len(f.calls) != 4 || f.calls[0] != "sendMessage" || f.calls[1] != "deleteMessages" {
+		t.Fatalf("calls: %v (want the folder sent first, then the chat above it cleared)", f.calls)
+	}
+	if b := f.batches[0]; b[0] != 299 {
+		t.Fatalf("first deleted id %d, want 299 (the new message 300 stays)", b[0])
+	}
+	if a.getCtx(150) != nil {
+		t.Fatal("old buttons' context kept")
 	}
 	text, mark := f.texts[0], f.marks[0]
 	for _, want := range []string{"📂 <b>shop</b>", "🌿 main", "📁 api/", "📁 web/", "📄 README.md", "1 hidden"} {
