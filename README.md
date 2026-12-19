@@ -33,34 +33,40 @@ The laptop stays at home. You send a message to the bot on mobile data, and it i
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/how-it-works.html](docs/how-it-works.html)
 
-## Requirements
+## Install
 
-- Linux desktop (built and used on Ubuntu) with `zenity`, `notify-send`, `systemd-inhibit` and `gio` (Ubuntu has them all)
-- [Claude Code](https://claude.com/claude-code) installed and logged in
-- Go 1.27+
-- A Telegram account
+On the Linux PC (Ubuntu or similar), open a terminal and run:
 
-## Setup
+```sh
+curl -fsSL https://raw.githubusercontent.com/vlastevskid/pocketdeskmkd/main/install.sh | bash
+```
 
-1. **Create a bot.** In Telegram, open **@BotFather**, send `/newbot` and copy the token. Then send `/setjoingroups` and choose **Disable**.
-2. **Write the config** at `~/.config/pocketdeskmkd/config.json`:
-   ```json
-   {
-     "bot_token": "123456:ABC…",
-     "projects_dir": "/home/you/projects"
-   }
-   ```
-   `projects_dir` is the folder whose subfolders show up as projects. The app sets the file to mode `0600`.
-3. **Install:**
-   ```sh
-   make install
-   ```
-   This puts the binary in `~/.local/bin/` and an app icon in the app menu and on the Desktop.
-4. **Link your account.** Click the icon, then send `/start` to your bot from your phone. A dialog on the laptop asks **"Allow <name> (@username, id …)?"**. Click **Allow**. From then on the bot answers only you.
+That's all. The script:
+1. installs missing system tools with `apt` (`git`, `make`, `zenity`, …; asks for your password only if something is missing),
+2. downloads the code to `~/.local/src/pocketdeskmkd`,
+3. installs Go to `~/.local/go` if you don't have a recent one (it's only used to build),
+4. installs [Claude Code](https://claude.com/claude-code) with its official installer if it's missing,
+5. builds the app and puts the **pocketdeskmkd** icon on the Desktop and in the app menu,
+6. starts it.
+
+On the first start, windows ask you for:
+- **Your bot token.** No bot yet? In Telegram, open **@BotFather**, send `/newbot` and follow the steps; it replies with the token. Also send `/setjoingroups` there and choose **Disable**. The app checks the token with Telegram before saving it.
+- **Your projects folder.** Each subfolder of it shows up as a project in the bot.
+
+Then, on your phone, send `/start` to your bot. A window on the PC asks **"Allow <name> (@username, id …)?"**. Click **Allow**. From then on the bot answers only you.
+
+If Claude Code was just installed, run `claude` once in a terminal and log in.
+
+Run the same command again later to update. Settings are saved in `~/.config/pocketdeskmkd/config.json` (only you can read it).
+
+**Two PCs:** give each PC its own bot. Telegram lets only one program at a time read a bot's messages.
 
 ## Usage
 
-**Click the icon** to start: you get "🟢 Online" in Telegram. **Click it again** to stop: "🔴 Offline". The laptop stays awake while the app runs. Messages sent while it was off are dropped, never run late.
+- **Start:** click the **pocketdeskmkd** icon (Desktop or app menu). You get "🟢 Online" in Telegram, and an orange **>_** icon appears in the top bar.
+- **Stop:** top-bar **>_** icon → **Stop pocketdeskmkd**. You get "🔴 Offline". (Clicking the Desktop icon again also asks to stop.)
+- The top-bar menu also shows the status and **Open @yourbot in Telegram**.
+- The PC stays awake while the app runs. Messages sent while it was off are dropped, never run late.
 
 | In Telegram | Does |
 |---|---|
@@ -89,9 +95,12 @@ Full rules: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Development
 
+Needs Go 1.27+ and, to run it, Claude Code plus `zenity`, `notify-send` and `systemd-inhibit`.
+
 ```sh
-make build   # ./pocketdeskmkd
-make test    # go vet + go test
+make build     # ./pocketdeskmkd
+make test      # go vet + go test
+make install   # binary to ~/.local/bin, icon to the app menu and Desktop
 ```
 
 | File | Job |
@@ -103,3 +112,6 @@ make test    # go vet + go test
 | `hooks.go` | `hook.sock` receiver |
 | `answer.go` | reading answers from Claude's transcript |
 | `config.go` | `config.json` |
+| `setup.go` | first-start windows: bot token + projects folder |
+| `tray.go` | top-bar icon: status, open bot, Stop |
+| `install.sh` | the one-line installer |

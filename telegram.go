@@ -19,6 +19,8 @@ import (
 
 var telegramURL = "https://api.telegram.org"
 
+var errTokenRejected = errors.New("telegram rejected bot_token")
+
 // App is the running bot: Telegram, sessions and the send queue.
 type App struct {
 	cfg       *Config
@@ -37,6 +39,10 @@ type App struct {
 	unknownSeen map[int64]time.Time
 	stopping    bool
 	linkMu      sync.Mutex
+
+	tray    *Tray  // top-bar icon (may be nil)
+	welcome bool   // just set up: show how to link
+	botName string // the bot's @username
 }
 
 func newApp(cfg *Config, cfgPath, hooksPath string) *App {
@@ -68,9 +74,10 @@ func (a *App) run(ctx context.Context) error {
 			break
 		}
 		if errors.Is(err, bot.ErrorUnauthorized) || errors.Is(err, bot.ErrorNotFound) {
-			return fmt.Errorf("telegram rejected bot_token: %w", err)
+			return fmt.Errorf("%w: %v", errTokenRejected, err)
 		}
 		log.Printf("telegram getMe: %v (retrying)", err)
+		a.tray.SetStatus("Connecting to Telegram…")
 		select {
 		case <-ctx.Done():
 			return nil
@@ -78,6 +85,10 @@ func (a *App) run(ctx context.Context) error {
 		}
 	}
 	go a.q.run(a.bot)
+	if me, err := a.bot.GetMe(ctx); err == nil {
+		a.botName = me.Username
+		a.tray.SetBot(me.Username)
+	}
 
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	if _, err := a.bot.DeleteWebhook(dctx, &bot.DeleteWebhookParams{DropPendingUpdates: true}); err != nil {
@@ -89,8 +100,13 @@ func (a *App) run(ctx context.Context) error {
 	if a.owner.Load() != 0 {
 		a.post("🟢 Online", nil)
 		notify("pocketdeskmkd online", "")
+		a.tray.SetStatus("🟢 Online")
 	} else {
 		notify("pocketdeskmkd online", "Not linked yet: send /start to your bot from your phone.")
+		a.tray.SetStatus("Not linked: send /start to @" + a.botName)
+	}
+	if a.welcome {
+		go a.showWelcome()
 	}
 
 	pollCtx, stopPolling := context.WithCancel(context.Background())
@@ -100,6 +116,7 @@ func (a *App) run(ctx context.Context) error {
 
 	<-ctx.Done()
 	log.Printf("stopping")
+	a.tray.SetStatus("Stopping…")
 	a.mu.Lock()
 	a.stopping = true
 	var all []*Session
@@ -207,6 +224,7 @@ func (a *App) maybeLink(u *models.Update) {
 		}
 		a.owner.Store(from.ID)
 		log.Printf("link: owner set to id %d", from.ID)
+		a.tray.SetStatus("🟢 Online")
 		a.post("Linked ✓\nUse /projects to start.", nil)
 	}()
 }
@@ -630,4 +648,21 @@ func isStart(text string) bool {
 	}
 	cmd, _, _ := strings.Cut(f[0], "@")
 	return cmd == "/start"
+}
+
+// showWelcome is shown once, right after setup, when the bot is online.
+func (a *App) showWelcome() {
+	bot := "your bot"
+	if a.botName != "" {
+		bot = "@" + a.botName
+	}
+	text := "pocketdeskmkd is online.\n\n"
+	if a.owner.Load() == 0 {
+		text += "On your phone: open Telegram, find " + bot + " and send /start. Then click Allow on this computer.\n\n"
+	} else {
+		text += "On your phone: send /start to " + bot + " once, so it can message you.\n\n"
+	}
+	text += "To stop it: the orange >_ icon in the top bar → Stop pocketdeskmkd.\n" +
+		"To start it again: the pocketdeskmkd icon in the app menu or on the Desktop."
+	exec.Command("zenity", "--info", "--no-markup", "--title=pocketdeskmkd", "--width=420", "--text", text).Run()
 }

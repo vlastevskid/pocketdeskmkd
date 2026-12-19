@@ -2,7 +2,7 @@
 
 > Status: **v1 built** (milestones 1–4). Personal tool, built for my own use; the code is public. User guide: [README.md](README.md).
 > Working name: `pocketdeskmkd` ("mkd" = made in Macedonia 🇲🇰).
-> Last updated: 2026-12-18
+> Last updated: 2026-12-19
 >
 > More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/TASKS.md](docs/TASKS.md) · [docs/how-it-works.html](docs/how-it-works.html)
 
@@ -23,10 +23,10 @@
 ## 2. Rules
 
 1. Claude Code only. Only my Telegram account.
-2. One Go binary. No Docker, tmux, database, tray, web page or installer.
+2. One Go binary. No Docker, tmux, database or web page. One-line `install.sh`; a top-bar icon to stop it.
 3. Claude runs as a child of the app in a PTY, as me, with my tools and Claude login.
 4. Telegram long polling only: outgoing connections, no open port.
-5. **Click the app icon = start. Click it again = stop.** No autostart.
+5. **Click the app icon = start. Top-bar icon → Stop (or click the app icon again) = stop.** No autostart.
 6. Stopping the app ends its Claude sessions; conversations stay saved.
 7. A conversation is open either in the app or at the desk, never both (the app checks).
 8. The laptop stays awake while the app runs.
@@ -61,18 +61,15 @@
 ## 4. Flows
 
 ### 4.1 Setup (once)
-1. Telegram → **@BotFather** → `/newbot` → copy the token. Then `/setjoingroups` → **Disable**.
-2. Write `~/.config/pocketdeskmkd/config.json` (mode 0600):
-   ```json
-   { "bot_token": "123456:ABC…", "projects_dir": "/home/webook/Desktop/My projects" }
-   ```
-3. `make install` → binary to `~/.local/bin/`, app icon to the app menu and the Desktop.
-4. Click the icon, send `/start` to the bot from my phone → laptop dialog **"Allow Andrej (@username, id 123456789)?"** → **Allow**. My id is saved in `config.json`; the bot obeys only me from now on.
+1. `curl -fsSL https://raw.githubusercontent.com/vlastevskid/pocketdeskmkd/main/install.sh | bash` → tools, code, Go, Claude Code if missing, build, icons, starts the app.
+2. First start: window asks for the bot token (from **@BotFather** `/newbot`; checked with `getMe`), then a folder picker for the projects folder → `config.json` (0600).
+3. Send `/start` to the bot from my phone → laptop dialog **"Allow <name> (@username, id 123456789)?"** → **Allow**. My id is saved in `config.json`; the bot obeys only me from now on.
 
 ### 4.2 Every day
-- **Click the icon** → notification and Telegram message **"🟢 Online"**. Leave the laptop on, plugged in, go out.
-- **Click the icon again** → "Stop pocketdeskmkd?" → **Yes** → **"🔴 Offline"**.
+- **Click the icon** → notification, Telegram message **"🟢 Online"**, orange **>_** icon in the top bar. Leave the laptop on, plugged in, go out.
+- **Top-bar icon → Stop pocketdeskmkd** (or click the app icon again → "Stop pocketdeskmkd?" → Yes) → **"🔴 Offline"**.
 - Messages sent while it was off are dropped when it starts (never run late).
+- Telegram rejects the token (revoked) → error; the next click asks for a new one.
 
 ### 4.3 Using Claude
 1. `/projects` → project buttons with status (● working · ○ waiting · – closed).
@@ -130,6 +127,9 @@ Three Go libraries, three tools Ubuntu already has.
 /hooks.go                hook.sock receiver
 /answer.go               transcript reader, splitting
 /config.go               config.json
+/setup.go                first-start windows (token, projects folder)
+/tray.go                 top-bar icon (status, open bot, Stop)
+/install.sh              one-line installer
 /pocketdeskmkd.desktop
 /Makefile                build + install
 /docs/
@@ -154,4 +154,5 @@ Three Go libraries, three tools Ubuntu already has.
 | 2026-12-18 | Stopping ends sessions; handover via `claude --continue` | Simplest; Claude saves conversations. |
 | 2026-12-18 | **Only for me:** no installer, releases, tray, web page, database, QR linking | Config file + `make install`; click to start/stop; first `/start` + Allow links my account. |
 | 2026-12-18 | No live terminal in the chat: answers + activity log (commands, code) from the `PreToolUse` hook | Less noise on the phone; I see what Claude does, not its screen. |
+| 2026-12-19 | **Public repo; one-line `install.sh`; token asked in a window; top-bar icon with Stop** (`fyne.io/systray`) | Setting up another PC must be one command; stopping shouldn't mean finding the Desktop icon. |
 | 2026-12-18 | Spike fixes: vt10x; ignore `idle_prompt`; busy = footer shows `esc to interrupt`; snapshot if no `SessionStart` after 10 s; ↑ ↓ keys; absolute hook path | Found in the spike (see docs/ARCHITECTURE.md §7). |

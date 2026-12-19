@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,8 @@ type Config struct {
 
 	projectsReal string // ProjectsDir with symlinks resolved
 }
+
+var errNoToken = errors.New("bot_token is empty")
 
 func configDir() (string, error) {
 	d, err := os.UserConfigDir()
@@ -45,7 +48,7 @@ func loadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if c.BotToken == "" {
-		return nil, fmt.Errorf("%s: bot_token is empty", path)
+		return c, errNoToken // setup asks for one
 	}
 	if !filepath.IsAbs(c.ProjectsDir) {
 		return nil, fmt.Errorf("%s: projects_dir must be an absolute path", path)

@@ -72,8 +72,16 @@ func run() error {
 
 	cfgPath := filepath.Join(cdir, "config.json")
 	cfg, err := loadConfig(cfgPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%s not found. Create it (mode 0600) with bot_token and projects_dir, see PROJECT.md", cfgPath)
+	welcome := false
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, errNoToken) {
+		// First start (or the token was rejected): ask in dialogs.
+		if _, err := setup(cfgPath, cfg); errors.Is(err, errCancelled) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		welcome = true
+		cfg, err = loadConfig(cfgPath)
 	}
 	if err != nil {
 		return err
@@ -97,7 +105,11 @@ func run() error {
 		return err
 	}
 
+	tray, endTray := startTray()
+	defer endTray()
+
 	app := newApp(cfg, cfgPath, hooksPath)
+	app.tray, app.welcome = tray, welcome
 	sock := filepath.Join(rdir, "hook.sock")
 	ln, err := listenHooks(sock, app.onHook)
 	if err != nil {
@@ -108,7 +120,13 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer stop()
-	return app.run(ctx)
+	err = app.run(ctx)
+	if errors.Is(err, errTokenRejected) {
+		cfg.BotToken = "" // the next start asks for a new one
+		saveConfig(cfgPath, cfg)
+		return errors.New("Telegram rejected the bot token (revoked?). Click the pocketdeskmkd icon again to enter a new one.")
+	}
+	return err
 }
 
 // runtimeDir is $XDG_RUNTIME_DIR/pocketdeskmkd, mode 0700.

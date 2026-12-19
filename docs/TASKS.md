@@ -32,3 +32,9 @@
 - [x] `Makefile` + `.desktop` file
 - [ ] Use it for a week
 - [x] Quick check against docs/SECURITY.md
+
+## 5. Easy setup
+- [x] `install.sh`: one `curl … | bash` → tools, code, Go, Claude Code, build, icons, start
+- [x] First start: token + projects folder in windows (token checked with Telegram)
+- [x] Top-bar icon: status, open bot, Stop
+- [ ] Install on a second PC with the one-liner
